@@ -6,3 +6,4 @@ out/
 next-env.d.ts
 
 .test-build/
+.git-credential-helper.sh
