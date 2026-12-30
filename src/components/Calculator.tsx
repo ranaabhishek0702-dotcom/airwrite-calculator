@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CameraPanel from './CameraPanel';
 import { recognize, type Candidate, type Point } from '../lib/recognizer';
-import { classifyOperator, type OperatorCandidate } from '../lib/operators';
+import { classifyOperator, describeStroke, type OperatorCandidate } from '../lib/operators';
 import {
   evaluate,
   expectedInput,
@@ -17,8 +17,6 @@ const MAX_TOKENS = 21;
 // how long to keep collecting strokes for one operator before reading it:
 // a + or an x drawn as two strokes needs room for a pause between them
 const OPERATOR_WAIT_MS = 1600;
-/** a stroke that scores at least this with what is buffered is part of the operator */
-const CONTINUES_OPERATOR = 0.5;
 /** buffered strokes that score at least this on their own are a finished operator */
 const OPERATOR_IS_CLEAR = 0.7;
 
@@ -87,16 +85,28 @@ export default function Calculator() {
    * what is buffered already reads as an operator, the operator is finished and
    * this stroke is the next digit.
    */
-  const strokeContinuesOperator = (buffered: Point[][], points: Point[]) => {
-    const combined = classifyOperator([...buffered, points]);
-    return Boolean(combined && combined.confidence >= CONTINUES_OPERATOR);
+  const canExtendOperator = (buffered: Point[][], points: Point[]) => {
+    // only a lone horizontal can grow: it is the first stroke of both + and ÷
+    if (buffered.length !== 1) return false;
+    const bar = describeStroke(buffered[0]);
+    if (Math.abs(bar.angle) > 25 || bar.straightness <= 0.8) return false;
+    const mark = describeStroke(points);
+    if (mark.length === 0 || mark.points.length < 2) return false;
+    const barLeft = Math.min(bar.start.x, bar.end.x);
+    const barRight = Math.max(bar.start.x, bar.end.x);
+    const markLeft = Math.min(mark.start.x, mark.end.x);
+    const markRight = Math.max(mark.start.x, mark.end.x);
+    if (barRight < markLeft || barLeft > markRight) return false; // it is off to the side
+    const isCrossingBar = Math.abs(mark.angle) >= 55 && mark.straightness > 0.85;
+    const isShortMark = mark.chord < bar.length * 0.35 && Math.abs(mark.center.y - bar.center.y) > bar.length * 0.1;
+    return isCrossingBar || isShortMark;
   };
 
   const handleStroke = useCallback(
     (points: Point[]) => {
       if (expectedInput(tokensRef.current) === 'operator') {
         const buffered = opBuffer.current;
-        if (buffered.length > 0 && !strokeContinuesOperator(buffered, points)) {
+        if (buffered.length > 0 && !canExtendOperator(buffered, points)) {
           const asIs = classifyOperator(buffered);
           if (asIs && asIs.confidence >= OPERATOR_IS_CLEAR) {
             if (opTimer.current) clearTimeout(opTimer.current);
