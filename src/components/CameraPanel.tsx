@@ -131,7 +131,7 @@ export default function CameraPanel({ onStroke, expecting }: Props) {
 
     if (landmarks) {
       if (!handSeen) setHandSeen(true);
-      ctx.strokeStyle = 'rgba(120, 170, 255, 0.22)';
+      ctx.strokeStyle = 'rgba(23, 21, 15, 0.18)';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       for (const [a, b] of HAND_CONNECTIONS) {
@@ -141,7 +141,7 @@ export default function CameraPanel({ onStroke, expecting }: Props) {
         ctx.lineTo(p2.x, p2.y);
       }
       ctx.stroke();
-      ctx.fillStyle = 'rgba(150, 190, 255, 0.35)';
+      ctx.fillStyle = 'rgba(23, 21, 15, 0.28)';
       for (const lm of landmarks) {
         const p = toCanvas(lm);
         ctx.beginPath();
@@ -189,10 +189,10 @@ export default function CameraPanel({ onStroke, expecting }: Props) {
       const active = drawingRef.current;
       ctx.beginPath();
       ctx.arc(tip.x, tip.y, active ? 7 : 9, 0, Math.PI * 2);
-      ctx.fillStyle = active ? 'rgba(124, 198, 255, 0.95)' : 'rgba(124, 198, 255, 0.18)';
+      ctx.fillStyle = active ? 'rgba(23, 21, 15, 0.92)' : 'rgba(23, 21, 15, 0.22)';
       ctx.fill();
-      ctx.strokeStyle = 'rgba(160, 215, 255, 0.9)';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = active ? '#ad3a22' : 'rgba(23, 21, 15, 0.55)';
+      ctx.lineWidth = active ? 2 : 1.25;
       ctx.stroke();
     } else {
       if (handSeen) setHandSeen(false);
@@ -209,7 +209,7 @@ export default function CameraPanel({ onStroke, expecting }: Props) {
       ? drawing
         ? 'writing…'
         : handSeen
-          ? `pinch thumb + index to write ${expecting === 'operator' ? 'the operator' : 'a digit'}`
+          ? `pinch thumb + index to write ${expecting === 'operator' ? 'an operator:  −   +   ×   ÷' : 'a digit'}`
           : 'hold one hand in view'
       : status === 'starting'
         ? 'starting camera…'
@@ -231,7 +231,8 @@ export default function CameraPanel({ onStroke, expecting }: Props) {
               <>
                 <p className="camera__cover-title">Write in the air</p>
                 <p className="camera__cover-text">
-                  Pinch your thumb and index finger together to put the pen down, move to draw, and let go to lift it.
+                  Pinch your thumb and index finger together to put the pen down, move to draw, let go to lift it.
+                  Digits and operators are both drawn in the air.
                 </p>
               </>
             )}
@@ -265,10 +266,8 @@ function paintStroke(ctx: CanvasRenderingContext2D, points: Point[], alpha: numb
   ctx.globalAlpha = alpha;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = 4.5;
-  ctx.strokeStyle = '#8fd0ff';
-  ctx.shadowColor = 'rgba(80, 160, 255, 0.85)';
-  ctx.shadowBlur = 14;
+  ctx.lineWidth = 3.4;
+  ctx.strokeStyle = '#17150f';
   ctx.beginPath();
   ctx.moveTo(points[0].x, points[0].y);
   for (let i = 1; i < points.length - 1; i += 1) {

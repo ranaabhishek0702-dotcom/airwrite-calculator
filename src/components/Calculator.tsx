@@ -197,39 +197,78 @@ export default function Calculator() {
     setEditing(null);
   };
 
+  // A small scriptable surface so the recognition path can be exercised without
+  // a camera: append ?harness=1 to the URL and drive window.__airwrite.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!new URLSearchParams(window.location.search).has('harness')) return;
+    const api = {
+      stroke: (points: Point[]) => handleStroke(points),
+      digit: (value: number) => addDigit(value),
+      operator: (op: OperatorSymbol) => addOperator(op),
+      commitOperator: () => commitOperator(),
+      clear: () => clearAll(),
+      state: () => ({
+        tokens: tokensRef.current.map((t) => ({
+          kind: t.kind,
+          value: t.value,
+          confidence: t.confidence,
+          uncertain: Boolean(t.uncertain),
+        })),
+        expecting: expectedInput(tokensRef.current),
+        pending: opBuffer.current.length,
+        result: evaluate(tokensRef.current),
+      }),
+    };
+    const host = window as unknown as { __airwrite?: typeof api };
+    host.__airwrite = api;
+    return () => {
+      delete host.__airwrite;
+    };
+  }, [addDigit, addOperator, clearAll, commitOperator, handleStroke]);
+
   return (
-    <main className="app">
-      <header className="head">
-        <div>
-          <h1 className="head__title">
-            Air<span>Write</span>
+    <main className="sheet">
+      <header className="masthead">
+        <div className="brand">
+          <h1 className="brand__title">
+            Air<em>Write</em>
           </h1>
-          <p className="head__sub">
-            Write the digits in the air, pick the operator, and the sum is worked out in the browser. No server, no
-            upload — the camera feed never leaves this tab.
+          <p className="brand__kicker">
+            Write a sum in the air and the answer appears. Digits and operators are both drawn with your fingertip; the
+            camera feed never leaves this tab.
           </p>
         </div>
-        <div className="head__tags">
-          <span className="tag">on-device</span>
-          <span className="tag">MediaPipe hands</span>
-          <span className="tag">MNIST net in the browser</span>
-        </div>
+        <ul className="specs">
+          <li>
+            <b>21</b> hand landmarks
+          </li>
+          <li>
+            <b>784→256→128→10</b> net, on device
+          </li>
+          <li>
+            <b>0</b> bytes uploaded
+          </li>
+        </ul>
       </header>
 
-      <div className="stage">
-        <CameraPanel onStroke={handleStroke} expecting={expecting} />
+      <section className="stage">
+        <div className="stage__camera">
+          <CameraPanel onStroke={handleStroke} expecting={expecting} />
+          <p className="stage__caption">Live · processed on this device · no server</p>
+        </div>
 
-        <section className="panel">
-          <div className="panel__head">
-            <span className="panel__label">expression</span>
-            <span className="panel__expect">
-              {expecting === 'operator' ? 'next: an operator' : 'next: a digit'}
-              {opPending > 0 ? ` · reading ${opPending} stroke${opPending > 1 ? 's' : ''}…` : ''}
+        <aside className="readout">
+          <div className="readout__head">
+            <h2 className="readout__label">Expression</h2>
+            <span className={`readout__expect ${expecting === 'operator' ? 'readout__expect--op' : ''}`}>
+              {expecting === 'operator' ? 'draw an operator in the air' : 'write a digit in the air'}
+              {opPending > 0 ? ` · reading ${opPending} stroke${opPending > 1 ? 's' : ''}` : ''}
             </span>
           </div>
 
           <div className="expression">
-            {tokens.length === 0 && <span className="expression__empty">write a digit to begin</span>}
+            {tokens.length === 0 && <span className="expression__empty">nothing written yet</span>}
             {tokens.map((t) => (
               <button
                 key={t.id}
@@ -244,18 +283,18 @@ export default function Calculator() {
                 onClick={() => setEditing(editing === t.id ? null : t.id)}
                 title={
                   t.confidence !== undefined
-                    ? `${Math.round(t.confidence * 100)}% sure — tap to correct`
+                    ? `${Math.round(t.confidence * 100)}% sure, tap to correct`
                     : 'tap to correct'
                 }
               >
-                {t.kind === 'digit' ? t.value : t.value}
+                {t.value}
               </button>
             ))}
           </div>
 
           {editingToken && alternatives.length > 1 && (
             <div className="fix">
-              <span className="fix__label">did it read that right?</span>
+              <span className="fix__label">read it right?</span>
               {alternatives.map((a) => (
                 <button
                   key={a.value}
@@ -274,20 +313,57 @@ export default function Calculator() {
 
           <div className={`answer ${flash ? 'answer--flash' : ''}`}>
             <span className="answer__eq">=</span>
-            {result === null && <span className="answer__idle">waiting for a full sum</span>}
+            {result === null && <span className="answer__idle">waiting for a whole sum</span>}
             {result && result.ok && <span className="answer__value">{result.text}</span>}
             {result && !result.ok && <span className="answer__error">{result.error}</span>}
           </div>
 
-          <div className="keys">
-            <div className="keys__ops">
+          <div className="legend">
+            <p className="legend__label">Operators, also in the air</p>
+            <ul>
+              <li className={expecting === 'operator' ? 'is-live' : ''}>
+                <b>−</b>
+                <span>one straight line</span>
+              </li>
+              <li className={expecting === 'operator' ? 'is-live' : ''}>
+                <b>+</b>
+                <span>two lines that cross</span>
+              </li>
+              <li className={expecting === 'operator' ? 'is-live' : ''}>
+                <b>×</b>
+                <span>two crossing diagonals</span>
+              </li>
+              <li className={expecting === 'operator' ? 'is-live' : ''}>
+                <b>÷</b>
+                <span>a line, a mark above and below</span>
+              </li>
+            </ul>
+          </div>
+
+          <div className="readout__foot">
+            <div className="preview">
+              <span className="preview__label">model input</span>
+              <canvas ref={previewRef} width={28} height={28} className="preview__canvas" />
+            </div>
+            <p className="readout__note">
+              Digits come from a small network trained on MNIST; operators are read from the shape of the stroke. If a
+              reading looks wrong, tap it and pick the right one.
+            </p>
+          </div>
+
+          <div className="keypad">
+            <div className="keypad__head">
+              <h2>Keypad</h2>
+              <p>the fallback, for when the camera is off</p>
+            </div>
+            <div className="keypad__ops">
               {(['÷', '×', '−', '+'] as OperatorSymbol[]).map((op) => (
                 <button key={op} className="key key--op" onClick={() => addOperator(op)}>
                   {op}
                 </button>
               ))}
             </div>
-            <div className="keys__pad">
+            <div className="keypad__digits">
               {[7, 8, 9, 4, 5, 6, 1, 2, 3].map((d) => (
                 <button key={d} className="key" onClick={() => addDigit(d)}>
                   {d}
@@ -307,19 +383,13 @@ export default function Calculator() {
               =
             </button>
           </div>
+        </aside>
+      </section>
 
-          <div className="panel__foot">
-            <div className="preview">
-              <span className="preview__label">model input</span>
-              <canvas ref={previewRef} width={28} height={28} className="preview__canvas" />
-            </div>
-            <p className="panel__note">
-              Digits come from a small neural network trained on MNIST; operators are read from the shape of the
-              stroke. If a reading looks wrong, tap it and pick the right one. Keys and the keypad work too.
-            </p>
-          </div>
-        </section>
-      </div>
+      <footer className="colophon">
+        <span>Next.js · TypeScript · MediaPipe hands · int8 net in plain TS</span>
+        <span>MIT</span>
+      </footer>
     </main>
   );
 }
