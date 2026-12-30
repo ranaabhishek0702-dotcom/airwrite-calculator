@@ -17,6 +17,10 @@ const MAX_TOKENS = 21;
 // how long to keep collecting strokes for one operator before reading it:
 // a + or an x drawn as two strokes needs room for a pause between them
 const OPERATOR_WAIT_MS = 1600;
+/** a stroke that scores at least this with what is buffered is part of the operator */
+const CONTINUES_OPERATOR = 0.5;
+/** buffered strokes that score at least this on their own are a finished operator */
+const OPERATOR_IS_CLEAR = 0.7;
 
 export default function Calculator() {
   const [tokens, setTokens] = useState<Token[]>([]);
@@ -70,14 +74,45 @@ export default function Calculator() {
     addOperator(guess.op, guess.confidence, guess.alternatives, guess.uncertain);
   }, [addOperator]);
 
+  const restartOpTimer = useCallback(() => {
+    if (opTimer.current) clearTimeout(opTimer.current);
+    opTimer.current = setTimeout(commitOperator, OPERATOR_WAIT_MS);
+  }, [commitOperator]);
+
+  /**
+   * An operator can take several strokes (a + is a line and a bar), so strokes
+   * are collected until they stop arriving. But a person writes the next digit
+   * long before the pause is over, and that digit must not be swallowed into
+   * the operator. So: if the new stroke cannot be part of what is buffered and
+   * what is buffered already reads as an operator, the operator is finished and
+   * this stroke is the next digit.
+   */
+  const strokeContinuesOperator = (buffered: Point[][], points: Point[]) => {
+    const combined = classifyOperator([...buffered, points]);
+    return Boolean(combined && combined.confidence >= CONTINUES_OPERATOR);
+  };
+
   const handleStroke = useCallback(
     (points: Point[]) => {
       if (expectedInput(tokensRef.current) === 'operator') {
-        opBuffer.current = [...opBuffer.current, points].slice(-3);
-        setOpPending(opBuffer.current.length);
-        if (opTimer.current) clearTimeout(opTimer.current);
-        opTimer.current = setTimeout(commitOperator, OPERATOR_WAIT_MS);
-        return;
+        const buffered = opBuffer.current;
+        if (buffered.length > 0 && !strokeContinuesOperator(buffered, points)) {
+          const asIs = classifyOperator(buffered);
+          if (asIs && asIs.confidence >= OPERATOR_IS_CLEAR) {
+            if (opTimer.current) clearTimeout(opTimer.current);
+            commitOperator();
+          } else {
+            opBuffer.current = [...buffered, points].slice(-3);
+            setOpPending(opBuffer.current.length);
+            restartOpTimer();
+            return;
+          }
+        } else {
+          opBuffer.current = [...buffered, points].slice(-3);
+          setOpPending(opBuffer.current.length);
+          restartOpTimer();
+          return;
+        }
       }
       if (opBuffer.current.length) {
         if (opTimer.current) clearTimeout(opTimer.current);
@@ -87,7 +122,8 @@ export default function Calculator() {
       setPreview(result.features);
       addDigit(result.digit, result.confidence, result.alternatives, result.uncertain);
     },
-    [addDigit, commitOperator],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [addDigit, commitOperator, restartOpTimer],
   );
 
   const removeLast = useCallback(() => {
