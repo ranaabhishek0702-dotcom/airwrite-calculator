@@ -442,10 +442,15 @@ button {
   gap: 8px;
 }
 
-.keys__ops,
-.keys__pad {
+.keys__ops {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.keys__pad {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -511,6 +516,7 @@ button {
 }
 
 .preview__label {
+  white-space: nowrap;
   font-size: 10px;
   letter-spacing: 0.1em;
   text-transform: uppercase;

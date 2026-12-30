@@ -2,7 +2,7 @@
 
 A calculator you write with your finger in the air. Your webcam tracks your hand, a small neural network reads the digits you draw, and the sum is worked out in the browser. Nothing is uploaded: the video never leaves the tab and there is no backend.
 
-**Live:** __LIVE_URL__
+**Live:** https://airwrite-calculator.vercel.app
 
 ## What it does
 
