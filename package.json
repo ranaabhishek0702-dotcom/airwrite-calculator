@@ -1,0 +1,22 @@
+{
+  "name": "airwrite-calculator",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "test": "tsc -p tsconfig.test.json && node .test-build/tests/recognizer.test.js && node .test-build/tests/operators.test.js"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^1.5.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "next": "^15.5.31",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^7.1.2"
+  }
+}
