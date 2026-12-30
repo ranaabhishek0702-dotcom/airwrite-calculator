@@ -47,6 +47,8 @@ npm test        # recognition tests, no browser needed
 npm run build   # static export into out/
 ```
 
+Append `?harness=1` to the URL to expose `window.__airwrite` (`stroke`, `digit`, `operator`, `clear`, `state`), which lets a script drive the recognition path with synthetic strokes in a browser that has no camera.
+
 The build is a static export (`output: 'export'`), so `out/` can be served by anything. The hand-tracking WASM and the model are vendored in `public/`, so the page has no CDN dependency at runtime.
 
 ## Training the model
@@ -58,6 +60,7 @@ The build is a static export (`output: 'export'`), so `out/` can be served by an
 - One digit per stroke. Digits that need a second stroke (some people write 4 or 5 that way) are read as two digits; write them in one motion.
 - One hand, front-facing camera, reasonable light.
 - The operator shapes are the four standard ones; a `÷` drawn as a single slash is not supported.
+- An operator drawn as more than one stroke is read once you stop drawing for about 1.6 seconds, so leave a short pause between strokes and before the next digit.
 - Tested in Chrome. It needs a browser with WebAssembly SIMD for the hand tracker.
 
 ## Built with

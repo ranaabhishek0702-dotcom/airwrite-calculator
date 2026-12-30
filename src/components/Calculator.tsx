@@ -14,7 +14,9 @@ import {
 } from '../lib/expr';
 
 const MAX_TOKENS = 21;
-const OPERATOR_WAIT_MS = 900;
+// how long to keep collecting strokes for one operator before reading it:
+// a + or an x drawn as two strokes needs room for a pause between them
+const OPERATOR_WAIT_MS = 1600;
 
 export default function Calculator() {
   const [tokens, setTokens] = useState<Token[]>([]);
