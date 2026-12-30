@@ -160,7 +160,7 @@ export default function Calculator() {
     if (!ctx) return;
     const image = ctx.createImageData(28, 28);
     for (let i = 0; i < 28 * 28; i += 1) {
-      const v = preview ? Math.round(preview[i] * 255) : 0;
+      const v = preview ? Math.round(255 - preview[i] * 236) : 255;
       image.data[i * 4] = v;
       image.data[i * 4 + 1] = v;
       image.data[i * 4 + 2] = v;
@@ -258,6 +258,17 @@ export default function Calculator() {
         <div className="stage__camera">
           <CameraPanel onStroke={handleStroke} expecting={expecting} />
           <p className="stage__caption">Live · processed on this device · no server</p>
+          <ol className="steps">
+            <li>
+              <span>01</span>Pinch thumb and index to put the pen down
+            </li>
+            <li>
+              <span>02</span>Write a digit in the air, then let go
+            </li>
+            <li>
+              <span>03</span>Draw the operator, then the next digit
+            </li>
+          </ol>
         </div>
 
         <aside className="readout">

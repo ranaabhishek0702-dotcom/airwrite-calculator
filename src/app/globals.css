@@ -134,6 +134,42 @@ button {
   align-items: start;
 }
 
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--rule);
+}
+
+.steps li {
+  padding: 10px 14px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  border-right: 1px solid var(--rule);
+}
+
+.steps li + li {
+  padding-left: 14px;
+}
+
+.steps li:last-child {
+  border-right: none;
+  padding-right: 0;
+}
+
+.steps span {
+  display: block;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  margin-bottom: 3px;
+}
+
 .stage__caption {
   margin: 10px 0 0;
   font-family: var(--mono);
@@ -156,7 +192,7 @@ button {
 
 .camera__frame {
   position: relative;
-  aspect-ratio: 16 / 11;
+  aspect-ratio: 4 / 3;
   overflow: hidden;
   border: 1px solid var(--rule-strong);
   background: #e9e1d1;
@@ -743,6 +779,22 @@ button {
   }
   .legend ul {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .steps li,
+  .steps li + li {
+    padding: 8px 0;
+    border-right: none;
+    border-bottom: 1px solid var(--rule);
+  }
+  .steps li:last-child {
+    border-bottom: none;
+  }
+  .steps span {
+    display: inline;
+    margin-right: 8px;
   }
 }
 
