@@ -377,15 +377,15 @@ export default function Calculator() {
               </li>
               <li className={expecting === 'operator' ? 'is-live' : ''}>
                 <b>+</b>
-                <span>two lines that cross</span>
+                <span>a line crossed by another, or one stroke</span>
               </li>
               <li className={expecting === 'operator' ? 'is-live' : ''}>
                 <b>×</b>
-                <span>two crossing diagonals</span>
+                <span>one diagonal, or two that cross</span>
               </li>
               <li className={expecting === 'operator' ? 'is-live' : ''}>
                 <b>÷</b>
-                <span>a line, a mark above and below</span>
+                <span>a line with a mark each side</span>
               </li>
             </ul>
           </div>

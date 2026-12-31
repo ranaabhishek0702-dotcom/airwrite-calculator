@@ -96,6 +96,20 @@ function expectSum(name: string, strokes: Point[][], expected: string, answer: s
   check(name, text === expected && got === answer, `-> "${text}" = ${got}`);
 }
 
+// each operator drawn in one continuous motion: no lift between the parts
+const plusOne = [...line(210, CY, 330, CY), ...line(330, CY, 270, CY), ...line(270, CY, 270, CY - 55), ...line(270, CY - 55, 270, CY + 55)];
+const plusOneFromTop = [...line(270, CY - 55, 270, CY + 55), ...line(270, CY + 55, 270, CY), ...line(270, CY, 210, CY), ...line(210, CY, 330, CY)];
+const timesOne = [line(215, CY - 50, 325, CY + 50)];
+const divideOne = [
+  ...line(210, CY, 330, CY),
+  ...line(330, CY, 274, CY - 40),
+  ...line(274, CY - 40, 262, CY - 42),
+  ...line(262, CY - 42, 286, CY - 42),
+  ...line(286, CY - 42, 270, CY + 40),
+  ...line(270, CY + 40, 258, CY + 42),
+  ...line(258, CY + 42, 282, CY + 42),
+];
+
 // the four sums, written without a pause between any two strokes
 expectSum('6 + 7, continuous', [digit(6, 40), ...plus, digit(7, 380)], '6 + 7', '13');
 expectSum('6 × 7, continuous', [digit(6, 40), ...times, digit(7, 380)], '6 × 7', '42');
@@ -104,6 +118,12 @@ expectSum('9 − 4, continuous', [digit(9, 40), ...minus, digit(4, 380)], '9 −
 
 // the order the two strokes of a plus arrive in must not matter
 expectSum('6 + 7, crossbar drawn first', [digit(6, 40), ...plusVerticalFirst, digit(7, 380)], '6 + 7', '13');
+
+// the same sums with each operator drawn in one motion, still with no gap at all
+expectSum('6 + 7, plus in one motion', [digit(6, 40), plusOne, digit(7, 380)], '6 + 7', '13');
+expectSum('6 + 7, plus in one motion, crossbar first', [digit(6, 40), plusOneFromTop, digit(7, 380)], '6 + 7', '13');
+expectSum('6 × 7, times as a single diagonal', [digit(6, 40), ...timesOne, digit(7, 380)], '6 × 7', '42');
+expectSum('8 ÷ 2, divide in one motion', [digit(8, 40), divideOne, digit(2, 380)], '8 ÷ 2', '4');
 
 // a divide with small marks, which a hand actually draws
 expectSum('8 ÷ 2, small marks', [digit(8, 40), ...divideSmallMarks, digit(2, 380)], '8 ÷ 2', '4');
@@ -127,6 +147,12 @@ for (const [label, op] of [
 // an operator at the end of a sum is still read, from what was held
 const trailing = write([digit(9, 40), ...minus]);
 check('a trailing minus is read when nothing follows', expressionText(trailing) === '9 −', `-> "${expressionText(trailing)}"`);
+
+// the digits themselves are untouched: every glyph still reads as its digit
+for (const value of [1, 2, 4, 6, 7, 8, 9]) {
+  const tokens = write([digit(value, 40)]);
+  check(`the digit ${value} still reads as ${value}`, expressionText(tokens) === String(value), `-> "${expressionText(tokens)}"`);
+}
 
 // a curved stroke is a digit straight away, never a half-drawn operator
 check('a curved stroke cannot start an operator', !canStartOperator(digit(6, 40)) && !canStartOperator(digit(8, 40)));

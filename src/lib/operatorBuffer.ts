@@ -72,8 +72,10 @@ export class OperatorBuffer {
 
   private settle(consumed: boolean): FeedResult {
     const guess = classifyOperator(this.strokes);
-    // one stroke is never a finished operator: a minus may still be a plus
-    if (guess && this.strokes.length >= 2 && guess.confidence >= CLEAR) {
+    // commit the moment the shape is complete: a plus or a divide drawn in one
+    // motion is finished as soon as it is read, while a lone horizontal or a
+    // lone diagonal stays held because it can still grow into another operator
+    if (guess && guess.settled && guess.confidence >= CLEAR) {
       this.strokes = [];
       return { operator: guess, orphan: null, consumed, pending: 0 };
     }

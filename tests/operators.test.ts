@@ -46,9 +46,56 @@ expectOp('minus drawn at a slight angle', [line(20, 110, 180, 92)], '−');
 expectOp('plus in reverse stroke order', [V, H], '+');
 expectOp('divide with marks drawn first', [dot(100, 60), dot(100, 140), H], '÷');
 
+// one continuous motion: the same operators, drawn without lifting the finger
+const plusOneMotion = [
+  ...line(20, 100, 180, 100),
+  ...line(180, 100, 100, 100), // back over the bar to its middle
+  ...line(100, 100, 100, 24),
+  ...line(100, 24, 100, 176),
+];
+const plusOneMotionFromTop = [...line(100, 24, 100, 176), ...line(100, 176, 100, 100), ...line(100, 100, 20, 100), ...line(20, 100, 180, 100)];
+const divideOneMotion = [
+  ...line(20, 100, 180, 100),
+  ...line(180, 100, 104, 62),
+  ...line(104, 62, 92, 60),
+  ...line(92, 60, 116, 60),
+  ...line(116, 60, 100, 138),
+  ...line(100, 138, 88, 140),
+  ...line(88, 140, 112, 140),
+];
+expectOp('plus drawn in one motion, bar first', [plusOneMotion], '+');
+expectOp('plus drawn in one motion, crossbar first', [plusOneMotionFromTop], '+');
+expectOp('divide drawn in one motion', [divideOneMotion], '÷');
+expectOp('times drawn as a single diagonal', [line(40, 40, 160, 160)], '×');
+expectOp('times drawn as a single diagonal the other way', [line(160, 40, 40, 160)], '×');
+
+// a single diagonal is the fast way to write times, so it is read as times
+const single = classifyOperator([line(40, 40, 160, 160)]);
+check('a lone diagonal reads as times, confidently', !!single && single.op === '×' && single.confidence >= 0.85 && !single.uncertain, single ? `${single.op} ${(single.confidence * 100).toFixed(0)}%` : 'null');
+check('a lone diagonal is still not settled, so a second one can join it', !!single && !single.settled);
+
+// the two-stroke forms are unchanged
+const twoDiagonals = classifyOperator([DIAG1, DIAG2]);
+check('two crossing diagonals are a settled times', !!twoDiagonals && twoDiagonals.op === '×' && twoDiagonals.settled);
+const oneMotionPlus = classifyOperator([plusOneMotion]);
+check('a plus drawn in one motion is settled', !!oneMotionPlus && oneMotionPlus.op === '+' && oneMotionPlus.settled);
+const loneMinus = classifyOperator([H]);
+check('a lone horizontal is not settled: it may still become a plus or a divide', !!loneMinus && loneMinus.op === '−' && !loneMinus.settled);
+
+// a digit written where an operator belongs must not be read as an operator
+const GLYPHS: Record<number, Point[]> = {
+  1: line(52, 12, 46, 88),
+  2: [...line(24, 26, 74, 26), ...line(74, 26, 26, 84), ...line(26, 84, 76, 84)],
+  4: [...line(62, 12, 26, 62), ...line(26, 62, 78, 62), ...line(64, 40, 62, 90)],
+  7: [...line(24, 14, 78, 14), ...line(78, 14, 40, 90)],
+  9: [...line(70, 34, 66, 90), ...line(66, 90, 30, 60)],
+};
+for (const [value, glyph] of Object.entries(GLYPHS)) {
+  const guess = classifyOperator([glyph]);
+  check(`a ${value} written where an operator belongs is not a confident operator`, !guess || guess.uncertain, guess ? `${guess.op} ${(guess.confidence * 100).toFixed(0)}%` : 'null');
+}
+
 // ambiguity is reported, not hidden
-const single = classifyOperator([DIAG1]);
-check('a lone diagonal is flagged uncertain', !!single && single.uncertain, single ? `${single.op} ${(single.confidence * 100).toFixed(0)}%` : 'null');
 const halfDivide = classifyOperator([H, dot(100, 60)]);
 check('a horizontal with one mark is flagged uncertain', !!halfDivide && halfDivide.uncertain, halfDivide ? `${halfDivide.op}` : 'null');
 const oneDot = classifyOperator([dot(50, 50)]);
