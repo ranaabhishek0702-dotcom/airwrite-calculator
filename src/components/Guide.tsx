@@ -118,7 +118,7 @@ export default function Guide() {
                   <span>01</span> Start the camera
                 </h3>
                 <p>
-                  Click <b>Start camera</b> on the left and allow camera access when the browser asks. Your hand is
+                  Click <b>Enable camera</b> on the left and allow camera access when the browser asks. Your hand is
                   tracked inside this tab: the video is never uploaded and there is no server.
                 </p>
                 <p className="manual__note">
@@ -215,9 +215,9 @@ export default function Guide() {
                   <span>06</span> Fix a wrong reading
                 </h3>
                 <p>
-                  When the app is not sure of a digit or an operator, that token is outlined in amber. Tap it, pick the
-                  right reading from the row that opens, and the sum updates. Tap <b>keep</b> to leave it as it is.
-                  Every token can be tapped this way, sure or not.
+                  When the app is not sure of a digit or an operator, that token is outlined in red and the row of
+                  alternatives opens by itself. Pick the right reading and the sum updates. Tap <b>keep</b> to leave it
+                  as it is. Any token can be tapped this way, sure or not, including one digit of a longer number.
                 </p>
               </section>
 
@@ -231,7 +231,7 @@ export default function Guide() {
                   <b>Backspace</b> to take one back, <b>Esc</b> to clear.
                 </p>
                 <p className="manual__note">
-                  <b>⌫</b> removes one digit, so 345 becomes 34, then 3. <b>C</b> clears everything.
+                  The backspace key removes one digit, so 345 becomes 34, then 3. <b>C</b> clears everything.
                 </p>
               </section>
 

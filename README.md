@@ -16,7 +16,7 @@ A calculator you write with your finger in the air. Your webcam tracks your hand
 
 The same instructions are on the page: a short strip under the masthead, and the full guide behind the **How to use** button. Nobody has to leave the page to find them.
 
-1. **Start the camera.** Click **Start camera** and allow access when the browser asks. Tracking happens in the tab; the video is never uploaded and there is no server.
+1. **Start the camera.** Click **Enable camera** and allow access when the browser asks. Tracking happens in the tab; the video is never uploaded and there is no server.
 2. **Put the pen down.** Hold one hand about an arm's length from the camera and touch your thumb and index fingertip together. That is the pen touching the paper. Move your hand to draw; separate the fingers to lift the pen. Nothing is written until the pinch closes, and nothing is read until it opens.
 3. **Write a number.** One digit per stroke, written big in the air. Write the next digit straight after it and the two join: `1` then `2` gives 12, and `3` `4` `5` gives 345.
 4. **Write an operator.** Four shapes, all drawn in the air:
@@ -27,8 +27,8 @@ The same instructions are on the page: a short strip under the masthead, and the
 
    Write at your normal speed. No pause is needed between an operator and the digit after it, or between the parts of one operator.
 5. **Get the answer.** The answer appears under the line as soon as the sum is whole. Press `=` to work it out and keep it on the page: it turns accent, grows, and gets a **worked out** stamp. Writing anything new returns the line to the running answer. If the sum ends on an operator, `=` works out the part that is complete and says what it is waiting for.
-6. **Fix a wrong reading.** A reading the app is not sure of is outlined in amber. Tap that token, pick the right one from the row that opens, and the sum updates. Every token can be tapped this way, sure or not.
-7. **Use the keypad when the camera is off.** The keypad on the right does everything the air does, and the keyboard works too: `0-9`, `+ - * /`, `Enter` for `=`, `Backspace` to take one back, `Esc` to clear. `⌫` removes one digit; `C` clears everything.
+6. **Fix a wrong reading.** A reading the app is not sure of is outlined in red and the row of alternatives opens by itself. Pick the right one and the sum updates; **keep** leaves it as it is. Any token can be tapped this way, including one digit of a longer number.
+7. **Use the keypad when the camera is off.** The keypad on the right does everything the air does, and the keyboard works too: `0-9`, `+ - * /`, `Enter` for `=`, `Backspace` to take one back, `Esc` to clear. The backspace key removes one digit; `C` clears everything.
 
 ## How it works
 
