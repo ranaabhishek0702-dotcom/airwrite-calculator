@@ -45,6 +45,11 @@ export class OperatorBuffer {
     return this.strokes.length;
   }
 
+  /** The strokes being held, for a reader that wants to know what ink it has. */
+  held(): Point[][] {
+    return this.strokes.slice();
+  }
+
   clear(): void {
     this.strokes = [];
   }

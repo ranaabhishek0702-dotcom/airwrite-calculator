@@ -5,7 +5,7 @@ import CameraPanel from './CameraPanel';
 import Guide from './Guide';
 import { pathLength, recognize, type Candidate, type Point, type Recognition } from '../lib/recognizer';
 import { OperatorBuffer, OPERATOR_CONTINUE_MS, type FeedResult } from '../lib/operatorBuffer';
-import { DIGIT_CONTINUE_MS, decideDigitContinuation } from '../lib/digitMerge';
+import { DIGIT_CONTINUE_MS, decideDigitContinuation, decideHeldDigit } from '../lib/digitMerge';
 import type { OperatorCandidate } from '../lib/operators';
 import {
   backspace,
@@ -74,11 +74,11 @@ export default function Calculator() {
   );
 
   const addDigit = useCallback(
-    (value: number, confidence?: number, alternatives?: Candidate[], uncertain = false, stroke?: Point[]) => {
+    (value: number, confidence?: number, alternatives?: Candidate[], uncertain = false, strokes?: Point[][]) => {
       const id = nextId();
       push({ id, kind: 'digit', value, confidence, alternatives, uncertain });
-      // a digit that came from a stroke stays open for the rest of itself
-      glyphRef.current = stroke ? { strokes: [stroke], tokenId: id, at: Date.now() } : null;
+      // a digit that came from ink stays open for the rest of itself
+      glyphRef.current = strokes ? { strokes, tokenId: id, at: Date.now() } : null;
     },
     [push],
   );
@@ -128,7 +128,7 @@ export default function Calculator() {
       if (r.orphan) {
         const read = recognize(r.orphan);
         setPreview(read.features);
-        addDigit(read.digit, read.confidence, read.alternatives, read.uncertain, r.orphan);
+        addDigit(read.digit, read.confidence, read.alternatives, read.uncertain, [r.orphan]);
       }
       setOpPending(r.pending);
       if (opTimer.current) clearTimeout(opTimer.current);
@@ -170,6 +170,33 @@ export default function Calculator() {
         glyphRef.current = null;
       }
 
+      // A two-stroke digit written after another digit meets the operator reader
+      // first, because an operator is what is expected there. Its first stroke is
+      // held as a possible minus or crossbar. If this stroke lands on that held
+      // ink and the two together are a digit rather than an operator, they are
+      // that digit.
+      if (expectedInput(tokensRef.current) === 'operator' && opBuffer.pending > 0 && long) {
+        const decision = decideHeldDigit(opBuffer.held(), points);
+        if (decision.merge && decision.reading) {
+          const strokes = [...opBuffer.held(), points];
+          opBuffer.clear();
+          setOpPending(0);
+          if (opTimer.current) {
+            clearTimeout(opTimer.current);
+            opTimer.current = null;
+          }
+          setPreview(decision.reading.features);
+          addDigit(
+            decision.reading.digit,
+            decision.reading.confidence,
+            decision.reading.alternatives,
+            decision.flag || decision.reading.uncertain,
+            strokes,
+          );
+          return;
+        }
+      }
+
       if (expectedInput(tokensRef.current) === 'operator') {
         const result = opBuffer.feed(points);
         applyFeedRef.current(result);
@@ -178,7 +205,7 @@ export default function Calculator() {
       if (!long) return;
       const read = recognize(points);
       setPreview(read.features);
-      addDigit(read.digit, read.confidence, read.alternatives, read.uncertain, points);
+      addDigit(read.digit, read.confidence, read.alternatives, read.uncertain, [points]);
     },
     [addDigit, opBuffer, replaceDigit],
   );

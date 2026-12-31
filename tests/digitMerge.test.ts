@@ -11,7 +11,7 @@
  * Run: npm test
  */
 import { boxOf, recognize, rasterize, rasterizeStrokes, type Point } from '../src/lib/recognizer';
-import { decideDigitContinuation, readGlyph } from '../src/lib/digitMerge';
+import { decideDigitContinuation, decideHeldDigit, readGlyph } from '../src/lib/digitMerge';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail = '') {
@@ -187,6 +187,30 @@ check('every single-stroke digit still reads as itself', digitOk === 10, `${digi
   check('strokes are rasterised separately, not joined end to end', differs);
   const same = rasterize(single[7]).every((v, i) => Math.abs(v - rasterizeStrokes([single[7]])[i]) < 1e-9);
   check('one stroke rasterises exactly as before', same);
+}
+
+// --- 8. a two-stroke digit written where an operator is expected ----------
+// its first stroke is held by the operator reader as a possible minus
+{
+  const bar = line(74, 14, 30, 14);
+  const leg = line(78, 14, 40, 90);
+  const belly = [...line(30, 14, 28, 46), ...arc(50, 64, 22, 20, Math.PI, Math.PI * 0.15)];
+  const held = decideHeldDigit([bar], leg);
+  check('a 7 written after a digit: bar then leg joins it', held.merge && held.reading?.digit === 7, held.reading ? `-> ${held.reading.digit}` : `-> ${held.why}`);
+  const held5 = decideHeldDigit([bar], belly);
+  check('a 5 written after a digit: bar then belly joins it', held5.merge && held5.reading?.digit === 5, held5.reading ? `-> ${held5.reading.digit}` : `-> ${held5.why}`);
+
+  // the marks of a divide are short, and a short stroke never finishes a digit
+  const divideBar = line(20, 100, 180, 100);
+  const mark = [P(100, 60), P(102, 62), P(103, 61)];
+  check('a divide mark does not join the bar as a digit', decideHeldDigit([divideBar], mark).merge === false);
+
+  // a shape that is an operator stays an operator
+  const stem = line(64, 40, 62, 90);
+  const bar4 = line(26, 62, 78, 62);
+  check('a stem crossed by a bar stays a plus, not a 4', decideHeldDigit([stem], bar4).merge === false);
+  const cross = decideHeldDigit([line(40, 40, 160, 160)], line(160, 40, 40, 160));
+  check('two crossing diagonals stay a times', cross.merge === false);
 }
 
 console.log(failures === 0 ? '\nall digit-merge checks passed' : `\n${failures} check(s) failed`);

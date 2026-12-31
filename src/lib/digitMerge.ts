@@ -15,7 +15,8 @@
  * It is used the other way round, to veto a merge when both strokes already read
  * as whole digits on their own.
  */
-import { boxOf, recognize, recognizeStrokes, type Box, type Point, type Recognition } from './recognizer';
+import { boxOf, pathLength, recognize, recognizeStrokes, type Box, type Point, type Recognition } from './recognizer';
+import { classifyOperator } from './operators';
 
 /**
  * How long a written digit stays open for another stroke. Longer than any
@@ -26,6 +27,10 @@ export const DIGIT_CONTINUE_MS = 2500;
 
 /** how far above or below the ink a stroke may sit and still belong to it */
 const VERTICAL_REACH = 0.6;
+/** a stroke this much shorter than the ink already held is a mark, not half a digit */
+const MARK_SHARE = 0.5;
+/** an operator reading this well keeps its ink: a shape that is a plus is a plus */
+const CONFIDENT_OPERATOR = 0.7;
 /**
  * How much of the narrower stroke has to lie over the other one before the two
  * are one digit. Measured: the parts of a 4, 5 or 7 always cross the ink already
@@ -56,7 +61,7 @@ export type MergeDecision = {
   flag: boolean;
   /** what the decision was made on, for the tests and the harness */
   evidence: MergeEvidence;
-  why: 'overlap' | 'separate' | 'far-apart' | 'no-reading';
+  why: 'overlap' | 'separate' | 'far-apart' | 'no-reading' | 'mark' | 'operator';
 };
 
 function evidenceFor(glyph: Point[][], next: Point[]): MergeEvidence {
@@ -93,6 +98,29 @@ export function decideDigitContinuation(glyph: Point[][], next: Point[]): MergeD
   // a join this clean needs no comment; a marginal one is offered for correction
   const flag = merged.uncertain || overlapShare < CLEAR_OVERLAP;
   return { merge: true, reading: merged, flag, evidence, why: 'overlap' };
+}
+
+/**
+ * The same question for ink the operator reader is still holding, which is what
+ * a two-stroke digit written after another digit runs into: its first stroke is
+ * offered to the operator reader, because an operator is what is expected there,
+ * and a bare bar is held as a possible minus.
+ *
+ * Two things keep this honest. A short stroke is a mark (the two marks of a
+ * divide), never the rest of a digit. And ink that reads as an operator in its
+ * own right stays an operator: a stem crossed by a bar is a plus, and a 4
+ * written that way is the price of keeping plus working.
+ */
+export function decideHeldDigit(held: Point[][], next: Point[]): MergeDecision {
+  const decision = decideDigitContinuation(held, next);
+  if (!decision.merge) return decision;
+
+  const heldLength = held.reduce((total, stroke) => total + pathLength(stroke), 0);
+  if (pathLength(next) < MARK_SHARE * heldLength) return { ...decision, merge: false, why: 'mark' };
+
+  const operator = classifyOperator([...held, next]);
+  if (operator && operator.confidence >= CONFIDENT_OPERATOR) return { ...decision, merge: false, why: 'operator' };
+  return decision;
 }
 
 /** The digit read from a whole glyph, which is what the app commits. */
