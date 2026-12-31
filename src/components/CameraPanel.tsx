@@ -15,7 +15,10 @@ type Status = 'off' | 'starting' | 'live' | 'error';
 
 const PINCH_DOWN = 0.45;
 const PINCH_UP = 0.62;
-const MIN_STROKE = 22; // css px of travel before a pinch counts as a stroke
+// css px of travel before a pinch counts as a stroke. Kept low so the two short
+// marks of a divide reach the reader; a stroke too small to be a digit is
+// dropped in the calculator instead.
+const MIN_STROKE = 12;
 const FADE_MS = 900;
 
 export default function CameraPanel({ onStroke, expecting }: Props) {
@@ -167,7 +170,7 @@ export default function CameraPanel({ onStroke, expecting }: Props) {
         for (let i = 1; i < points.length; i += 1) {
           length += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
         }
-        if (length > MIN_STROKE && points.length > 3) {
+        if (length > MIN_STROKE && points.length >= 3) {
           finishedRef.current.push({ points, at: performance.now() });
           setStrokeCount((c) => c + 1);
           onStrokeRef.current(points);

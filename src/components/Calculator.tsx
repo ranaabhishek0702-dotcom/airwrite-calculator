@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CameraPanel from './CameraPanel';
-import { recognize, type Candidate, type Point } from '../lib/recognizer';
-import { classifyOperator, describeStroke, type OperatorCandidate } from '../lib/operators';
+import { pathLength, recognize, type Candidate, type Point } from '../lib/recognizer';
+import { OperatorBuffer, OPERATOR_CONTINUE_MS, type FeedResult } from '../lib/operatorBuffer';
+import type { OperatorCandidate } from '../lib/operators';
 import {
   evaluate,
   expectedInput,
@@ -14,11 +15,8 @@ import {
 } from '../lib/expr';
 
 const MAX_TOKENS = 21;
-// how long to keep collecting strokes for one operator before reading it:
-// a + or an x drawn as two strokes needs room for a pause between them
-const OPERATOR_WAIT_MS = 1600;
-/** buffered strokes that score at least this on their own are a finished operator */
-const OPERATOR_IS_CLEAR = 0.7;
+/** below this many css px a stroke is hand tremor, not a digit */
+const MIN_DIGIT_STROKE = 20;
 
 export default function Calculator() {
   const [tokens, setTokens] = useState<Token[]>([]);
@@ -27,20 +25,32 @@ export default function Calculator() {
   const [opPending, setOpPending] = useState(0);
   const [flash, setFlash] = useState(false);
   const tokensRef = useRef<Token[]>([]);
-  const opBuffer = useRef<Point[][]>([]);
+  const opBufferRef = useRef<OperatorBuffer | null>(null);
+  if (!opBufferRef.current) opBufferRef.current = new OperatorBuffer();
+  const opBuffer: OperatorBuffer = opBufferRef.current;
   const opTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previewRef = useRef<HTMLCanvasElement | null>(null);
 
-  tokensRef.current = tokens;
-
-  const push = useCallback((token: Token) => {
-    setTokens((prev) => {
-      const next = [...prev, token];
-      return next.length > MAX_TOKENS ? next.slice(next.length - MAX_TOKENS) : next;
-    });
-    if (token.uncertain) setEditing(token.id);
+  /**
+   * The ref is the list the recognisers read, and it is written before React
+   * re-renders. Strokes can arrive in the same tick as the one before them, and
+   * a stale list there is how the digit after an operator used to be swallowed:
+   * the page still thought an operator was expected.
+   */
+  const commitTokens = useCallback((next: Token[]) => {
+    const trimmed = next.length > MAX_TOKENS ? next.slice(next.length - MAX_TOKENS) : next;
+    tokensRef.current = trimmed;
+    setTokens(trimmed);
   }, []);
+
+  const push = useCallback(
+    (token: Token) => {
+      commitTokens([...tokensRef.current, token]);
+      if (token.uncertain) setEditing(token.id);
+    },
+    [commitTokens],
+  );
 
   const addDigit = useCallback(
     (value: number, confidence?: number, alternatives?: Candidate[], uncertain = false) => {
@@ -50,105 +60,86 @@ export default function Calculator() {
   );
 
   const addOperator = useCallback(
-    (value: OperatorSymbol, confidence?: number, alternatives?: OperatorCandidate[], uncertain = false) => {
-      setTokens((prev) => {
-        const last = prev[prev.length - 1];
-        const token: Token = { id: nextId(), kind: 'operator', value, confidence, alternatives, uncertain };
-        // pressing a second operator replaces the one that is already there
-        const base = last && isOperator(last) ? prev.slice(0, -1) : prev;
-        return [...base, token];
-      });
+    (value: OperatorSymbol, confidence?: number, alternatives?: OperatorCandidate[], uncertain = false): string => {
+      const prev = tokensRef.current;
+      const last = prev[prev.length - 1];
+      const token: Token = { id: nextId(), kind: 'operator', value, confidence, alternatives, uncertain };
+      // pressing a second operator replaces the one that is already there
+      commitTokens([...(last && isOperator(last) ? prev.slice(0, -1) : prev), token]);
+      return token.id;
     },
-    [],
+    [commitTokens],
   );
 
-  const commitOperator = useCallback(() => {
-    const strokes = opBuffer.current;
-    opBuffer.current = [];
-    setOpPending(0);
-    if (strokes.length === 0) return;
-    const guess = classifyOperator(strokes);
-    if (!guess) return;
-    addOperator(guess.op, guess.confidence, guess.alternatives, guess.uncertain);
-  }, [addOperator]);
-
-  const restartOpTimer = useCallback(() => {
-    if (opTimer.current) clearTimeout(opTimer.current);
-    opTimer.current = setTimeout(commitOperator, OPERATOR_WAIT_MS);
-  }, [commitOperator]);
+  /**
+   * Act on a decision from the operator buffer: add the operator it read, let a
+   * stroke it rejected be read as a digit, and keep the wait for a follow-up
+   * stroke alive only while strokes are still held.
+   */
+  const applyFeedRef = useRef<(r: FeedResult) => void>(() => {});
+  const applyFeed = useCallback(
+    (r: FeedResult) => {
+      if (r.operator) {
+        const id = addOperator(r.operator.op, r.operator.confidence, r.operator.alternatives, r.operator.uncertain);
+        if (r.operator.uncertain) setEditing(id);
+      }
+      if (r.orphan) {
+        const read = recognize(r.orphan);
+        setPreview(read.features);
+        addDigit(read.digit, read.confidence, read.alternatives, read.uncertain);
+      }
+      setOpPending(r.pending);
+      if (opTimer.current) clearTimeout(opTimer.current);
+      opTimer.current = r.pending
+        ? setTimeout(() => {
+            opTimer.current = null;
+            applyFeedRef.current(opBuffer.flush());
+          }, OPERATOR_CONTINUE_MS)
+        : null;
+    },
+    [addDigit, addOperator, opBuffer],
+  );
+  applyFeedRef.current = applyFeed;
 
   /**
-   * An operator can take several strokes (a + is a line and a bar), so strokes
-   * are collected until they stop arriving. But a person writes the next digit
-   * long before the pause is over, and that digit must not be swallowed into
-   * the operator. So: if the new stroke cannot be part of what is buffered and
-   * what is buffered already reads as an operator, the operator is finished and
-   * this stroke is the next digit.
+   * An operator can take several strokes, and the digit after it arrives just as
+   * fast as the operator's own second stroke, so the buffer decides by shape
+   * whether this stroke belongs to the operator. If it does not, the operator is
+   * finished and this stroke is read as the next digit, with no pause anywhere.
    */
-  const canExtendOperator = (buffered: Point[][], points: Point[]) => {
-    // only a lone horizontal can grow: it is the first stroke of both + and ÷
-    if (buffered.length !== 1) return false;
-    const bar = describeStroke(buffered[0]);
-    if (Math.abs(bar.angle) > 25 || bar.straightness <= 0.8) return false;
-    const mark = describeStroke(points);
-    if (mark.length === 0 || mark.points.length < 2) return false;
-    const barLeft = Math.min(bar.start.x, bar.end.x);
-    const barRight = Math.max(bar.start.x, bar.end.x);
-    const markLeft = Math.min(mark.start.x, mark.end.x);
-    const markRight = Math.max(mark.start.x, mark.end.x);
-    if (barRight < markLeft || barLeft > markRight) return false; // it is off to the side
-    const isCrossingBar = Math.abs(mark.angle) >= 55 && mark.straightness > 0.85;
-    const isShortMark = mark.chord < bar.length * 0.35 && Math.abs(mark.center.y - bar.center.y) > bar.length * 0.1;
-    return isCrossingBar || isShortMark;
-  };
-
   const handleStroke = useCallback(
     (points: Point[]) => {
       if (expectedInput(tokensRef.current) === 'operator') {
-        const buffered = opBuffer.current;
-        if (buffered.length > 0 && !canExtendOperator(buffered, points)) {
-          const asIs = classifyOperator(buffered);
-          if (asIs && asIs.confidence >= OPERATOR_IS_CLEAR) {
-            if (opTimer.current) clearTimeout(opTimer.current);
-            commitOperator();
-          } else {
-            opBuffer.current = [...buffered, points].slice(-3);
-            setOpPending(opBuffer.current.length);
-            restartOpTimer();
-            return;
-          }
-        } else {
-          opBuffer.current = [...buffered, points].slice(-3);
-          setOpPending(opBuffer.current.length);
-          restartOpTimer();
-          return;
-        }
+        const result = opBuffer.feed(points);
+        applyFeedRef.current(result);
+        if (result.consumed) return;
       }
-      if (opBuffer.current.length) {
-        if (opTimer.current) clearTimeout(opTimer.current);
-        commitOperator();
-      }
-      const result = recognize(points);
-      setPreview(result.features);
-      addDigit(result.digit, result.confidence, result.alternatives, result.uncertain);
+      if (pathLength(points) < MIN_DIGIT_STROKE) return;
+      const read = recognize(points);
+      setPreview(read.features);
+      addDigit(read.digit, read.confidence, read.alternatives, read.uncertain);
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [addDigit, commitOperator, restartOpTimer],
+    [addDigit, opBuffer],
   );
 
+  /** a tapped key comes after whatever was already written in the air */
+  const flushPending = useCallback(() => {
+    if (opBuffer.pending > 0) applyFeedRef.current(opBuffer.flush());
+  }, [opBuffer]);
+
   const removeLast = useCallback(() => {
-    setTokens((prev) => prev.slice(0, -1));
+    commitTokens(tokensRef.current.slice(0, -1));
     setEditing(null);
-  }, []);
+  }, [commitTokens]);
 
   const clearAll = useCallback(() => {
-    setTokens([]);
+    commitTokens([]);
     setPreview(null);
     setEditing(null);
-    opBuffer.current = [];
+    opBuffer.clear();
     setOpPending(0);
     if (opTimer.current) clearTimeout(opTimer.current);
-  }, []);
+  }, [commitTokens, opBuffer]);
 
   const evaluateNow = useCallback(() => {
     setFlash(true);
@@ -231,8 +222,8 @@ export default function Calculator() {
 
   const chooseAlternative = (value: string) => {
     if (!editingToken) return;
-    setTokens((prev) =>
-      prev.map((t) => {
+    commitTokens(
+      tokensRef.current.map((t) => {
         if (t.id !== editingToken.id) return t;
         if (t.kind === 'digit') {
           const alt = t.alternatives?.find((a) => String(a.digit) === value);
@@ -254,7 +245,7 @@ export default function Calculator() {
       stroke: (points: Point[]) => handleStroke(points),
       digit: (value: number) => addDigit(value),
       operator: (op: OperatorSymbol) => addOperator(op),
-      commitOperator: () => commitOperator(),
+      commitOperator: () => applyFeed(opBuffer.flush()),
       clear: () => clearAll(),
       state: () => ({
         tokens: tokensRef.current.map((t) => ({
@@ -264,7 +255,7 @@ export default function Calculator() {
           uncertain: Boolean(t.uncertain),
         })),
         expecting: expectedInput(tokensRef.current),
-        pending: opBuffer.current.length,
+        pending: opBuffer.pending,
         result: evaluate(tokensRef.current),
       }),
     };
@@ -273,7 +264,7 @@ export default function Calculator() {
     return () => {
       delete host.__airwrite;
     };
-  }, [addDigit, addOperator, clearAll, commitOperator, handleStroke]);
+  }, [addDigit, addOperator, applyFeed, clearAll, handleStroke, opBuffer]);
 
   return (
     <main className="sheet">
@@ -417,21 +408,41 @@ export default function Calculator() {
             </div>
             <div className="keypad__ops">
               {(['÷', '×', '−', '+'] as OperatorSymbol[]).map((op) => (
-                <button key={op} className="key key--op" onClick={() => addOperator(op)}>
+                <button
+                  key={op}
+                  className="key key--op"
+                  onClick={() => {
+                    flushPending();
+                    addOperator(op);
+                  }}
+                >
                   {op}
                 </button>
               ))}
             </div>
             <div className="keypad__digits">
               {[7, 8, 9, 4, 5, 6, 1, 2, 3].map((d) => (
-                <button key={d} className="key" onClick={() => addDigit(d)}>
+                <button
+                  key={d}
+                  className="key"
+                  onClick={() => {
+                    flushPending();
+                    addDigit(d);
+                  }}
+                >
                   {d}
                 </button>
               ))}
               <button className="key key--soft" onClick={clearAll}>
                 C
               </button>
-              <button className="key" onClick={() => addDigit(0)}>
+              <button
+                className="key"
+                onClick={() => {
+                  flushPending();
+                  addDigit(0);
+                }}
+              >
                 0
               </button>
               <button className="key key--soft" onClick={removeLast} aria-label="backspace">

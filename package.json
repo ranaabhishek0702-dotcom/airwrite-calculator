@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "tsc -p tsconfig.test.json && node .test-build/tests/recognizer.test.js && node .test-build/tests/operators.test.js"
+    "test": "tsc -p tsconfig.test.json && node .test-build/tests/recognizer.test.js && node .test-build/tests/operators.test.js && node .test-build/tests/operatorBuffer.test.js"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^1.5.0",
