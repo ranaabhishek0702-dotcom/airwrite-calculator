@@ -152,7 +152,9 @@ export default function Guide() {
                   <b>5</b> gives <b>345</b>.
                 </p>
                 <p className="manual__note">
-                  Keep each digit to a single stroke. A 4 or a 5 written with a second stroke is read as two digits.
+                  Lift the pen in the middle of a digit if you write it that way. A second stroke drawn over the digit
+                  you just wrote finishes it: a 4 as a stem and a bar, a 5 as a bar and a belly, a 7 as a bar and a
+                  leg. A stroke that starts beside the digit is the next digit, so 12 stays two digits.
                 </p>
               </section>
 

@@ -132,6 +132,26 @@ export function cleanStroke(points: Point[]): Point[] {
   return out;
 }
 
+export type Box = { minX: number; minY: number; maxX: number; maxY: number; w: number; h: number };
+
+/** The rectangle the ink fills, for one stroke or for several drawn together. */
+export function boxOf(strokes: Point[][]): Box {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const stroke of strokes) {
+    for (const p of stroke) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+  }
+  if (!Number.isFinite(minX)) return { minX: 0, minY: 0, maxX: 0, maxY: 0, w: 0, h: 0 };
+  return { minX, minY, maxX, maxY, w: maxX - minX, h: maxY - minY };
+}
+
 export function pathLength(points: Point[]): number {
   let total = 0;
   for (let i = 1; i < points.length; i += 1) total += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y);
@@ -143,26 +163,40 @@ export function pathLength(points: Point[]): number {
  * mass) and rasterise it into a 28x28 image.
  */
 export function rasterize(rawPoints: Point[]): Float32Array {
+  return rasterizeStrokes([rawPoints]);
+}
+
+/**
+ * The same, for ink that arrived in more than one stroke. Each stroke is drawn
+ * as its own polyline: joining them into one path would invent a line between
+ * the end of one and the start of the next, and that line is not on the page.
+ */
+export function rasterizeStrokes(rawStrokes: Point[][]): Float32Array {
   const features = new Float32Array(SIZE * SIZE);
-  const points = cleanStroke(rawPoints);
-  if (points.length === 0) return features;
+  const strokes = rawStrokes.map(cleanStroke).filter((s) => s.length > 0);
+  if (strokes.length === 0) return features;
 
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
-  for (const p of points) {
-    if (p.x < minX) minX = p.x;
-    if (p.x > maxX) maxX = p.x;
-    if (p.y < minY) minY = p.y;
-    if (p.y > maxY) maxY = p.y;
+  for (const points of strokes) {
+    for (const p of points) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
   }
   const span = Math.max(maxX - minX, maxY - minY, 1e-6);
   const scale = BOX / span;
   const cx = (minX + maxX) / 2;
   const cy = (minY + maxY) / 2;
 
-  const mapped = points.map((p) => ({ x: (p.x - cx) * scale + SIZE / 2, y: (p.y - cy) * scale + SIZE / 2 }));
+  const mappedStrokes = strokes.map((points) =>
+    points.map((p) => ({ x: (p.x - cx) * scale + SIZE / 2, y: (p.y - cy) * scale + SIZE / 2 })),
+  );
+  const mapped = mappedStrokes.flat();
 
   // centre of mass, as MNIST does, but never shift by more than a few pixels
   let mx = 0;
@@ -181,10 +215,13 @@ export function rasterize(rawPoints: Point[]): Float32Array {
   }
 
   const segments: number[] = [];
-  for (let i = 1; i < mapped.length; i += 1) {
-    segments.push(mapped[i - 1].x, mapped[i - 1].y, mapped[i].x, mapped[i].y);
+  const dots: { x: number; y: number }[] = [];
+  for (const stroke of mappedStrokes) {
+    for (let i = 1; i < stroke.length; i += 1) {
+      segments.push(stroke[i - 1].x, stroke[i - 1].y, stroke[i].x, stroke[i].y);
+    }
+    if (stroke.length === 1) dots.push(stroke[0]);
   }
-  const dot = mapped.length === 1 ? mapped[0] : null;
 
   for (let y = 0; y < SIZE; y += 1) {
     for (let x = 0; x < SIZE; x += 1) {
@@ -195,7 +232,10 @@ export function rasterize(rawPoints: Point[]): Float32Array {
         const d = distanceToSegment(px, py, segments[s], segments[s + 1], segments[s + 2], segments[s + 3]);
         if (d < best) best = d;
       }
-      if (dot) best = Math.min(best, Math.hypot(px - dot.x, py - dot.y));
+      for (const d of dots) {
+        const dd = Math.hypot(px - d.x, py - d.y);
+        if (dd < best) best = dd;
+      }
       const v = STROKE_HALF + 0.5 - best;
       if (v > 0) features[y * SIZE + x] = v > 1 ? 1 : v;
     }
@@ -220,4 +260,9 @@ export function classifyFeatures(features: Float32Array): Recognition {
 
 export function recognize(points: Point[]): Recognition {
   return classifyFeatures(rasterize(points));
+}
+
+/** Recognise ink that arrived in several strokes as one glyph. */
+export function recognizeStrokes(strokes: Point[][]): Recognition {
+  return classifyFeatures(rasterizeStrokes(strokes));
 }

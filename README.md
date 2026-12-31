@@ -79,7 +79,8 @@ The build is a static export (`output: 'export'`), so `out/` can be served by an
 
 ## Limits
 
-- One digit per stroke. Digits that need a second stroke (some people write 4 or 5 that way) are read as two digits, which now join into one number: a 4 written as two strokes becomes 44 rather than 4. Write each digit in one motion.
+- A digit can take more than one stroke. The second stroke joins the digit when it is drawn over the ink of the first, which is where the parts of a 4, a 5 or a 7 sit: a 4 written as a stem and a bar reads as 4. A stroke that starts beside the digit is the next digit, so 12 and 345 still read as numbers. If the join is a close call the digit is flagged for one tap of correction instead of being guessed.
+- A second stroke that lands on the digit only because you wrote the next digit on top of it will be read as part of the first. Write digits side by side, not overlapping.
 - A number is read left to right as you write it, with no decimal point and no sign; use `−` between numbers for a subtraction.
 - One hand, front-facing camera, reasonable light.
 - The operator shapes are the four standard ones; a `÷` drawn as a single slash is not supported.

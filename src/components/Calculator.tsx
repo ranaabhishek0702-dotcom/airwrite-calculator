@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CameraPanel from './CameraPanel';
 import Guide from './Guide';
-import { pathLength, recognize, type Candidate, type Point } from '../lib/recognizer';
+import { pathLength, recognize, type Candidate, type Point, type Recognition } from '../lib/recognizer';
 import { OperatorBuffer, OPERATOR_CONTINUE_MS, type FeedResult } from '../lib/operatorBuffer';
+import { DIGIT_CONTINUE_MS, decideDigitContinuation } from '../lib/digitMerge';
 import type { OperatorCandidate } from '../lib/operators';
 import {
   backspace,
@@ -39,6 +40,13 @@ export default function Calculator() {
   if (!opBufferRef.current) opBufferRef.current = new OperatorBuffer();
   const opBuffer: OperatorBuffer = opBufferRef.current;
   const opTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /**
+   * The digit just written, still open for a second stroke. People lift the pen
+   * inside a digit, so a stroke that lands on this ink is the rest of it rather
+   * than the next digit. Null once the digit is closed by an operator, a
+   * correction, a backspace or a long pause.
+   */
+  const glyphRef = useRef<{ strokes: Point[][]; tokenId: string; at: number } | null>(null);
   const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previewRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -66,10 +74,29 @@ export default function Calculator() {
   );
 
   const addDigit = useCallback(
-    (value: number, confidence?: number, alternatives?: Candidate[], uncertain = false) => {
-      push({ id: nextId(), kind: 'digit', value, confidence, alternatives, uncertain });
+    (value: number, confidence?: number, alternatives?: Candidate[], uncertain = false, stroke?: Point[]) => {
+      const id = nextId();
+      push({ id, kind: 'digit', value, confidence, alternatives, uncertain });
+      // a digit that came from a stroke stays open for the rest of itself
+      glyphRef.current = stroke ? { strokes: [stroke], tokenId: id, at: Date.now() } : null;
     },
     [push],
+  );
+
+  /** Replace a digit with the reading of the ink it turned out to be. */
+  const replaceDigit = useCallback(
+    (id: string, read: Recognition, flag: boolean) => {
+      const unsure = flag || read.uncertain;
+      commitTokens(
+        tokensRef.current.map((t) =>
+          t.id === id && t.kind === 'digit'
+            ? { ...t, value: read.digit, confidence: read.confidence, alternatives: read.alternatives, uncertain: unsure }
+            : t,
+        ),
+      );
+      setEditing(unsure ? id : null);
+    },
+    [commitTokens],
   );
 
   const addOperator = useCallback(
@@ -77,6 +104,8 @@ export default function Calculator() {
       const prev = tokensRef.current;
       const last = prev[prev.length - 1];
       const token: Token = { id: nextId(), kind: 'operator', value, confidence, alternatives, uncertain };
+      // an operator closes the digit before it: no stroke of it can follow
+      glyphRef.current = null;
       // pressing a second operator replaces the one that is already there
       commitTokens([...(last && isOperator(last) ? prev.slice(0, -1) : prev), token]);
       return token.id;
@@ -99,7 +128,7 @@ export default function Calculator() {
       if (r.orphan) {
         const read = recognize(r.orphan);
         setPreview(read.features);
-        addDigit(read.digit, read.confidence, read.alternatives, read.uncertain);
+        addDigit(read.digit, read.confidence, read.alternatives, read.uncertain, r.orphan);
       }
       setOpPending(r.pending);
       if (opTimer.current) clearTimeout(opTimer.current);
@@ -122,17 +151,36 @@ export default function Calculator() {
    */
   const handleStroke = useCallback(
     (points: Point[]) => {
+      const long = pathLength(points) >= MIN_DIGIT_STROKE;
+
+      // Is this stroke the rest of the digit just written? It has to be checked
+      // before the operator reader, because the second half of a 4 or a 5 is a
+      // straight line that would otherwise be taken for a minus. Ink drawn over
+      // the digit is the answer; ink written beside it is the next digit.
+      const open = glyphRef.current;
+      if (open && long && opBuffer.pending === 0 && Date.now() - open.at <= DIGIT_CONTINUE_MS) {
+        const decision = decideDigitContinuation(open.strokes, points);
+        if (decision.merge && decision.reading) {
+          glyphRef.current = { strokes: [...open.strokes, points], tokenId: open.tokenId, at: Date.now() };
+          setPreview(decision.reading.features);
+          replaceDigit(open.tokenId, decision.reading, decision.flag);
+          return;
+        }
+        // the stroke is not part of that digit, so the digit is finished
+        glyphRef.current = null;
+      }
+
       if (expectedInput(tokensRef.current) === 'operator') {
         const result = opBuffer.feed(points);
         applyFeedRef.current(result);
         if (result.consumed) return;
       }
-      if (pathLength(points) < MIN_DIGIT_STROKE) return;
+      if (!long) return;
       const read = recognize(points);
       setPreview(read.features);
-      addDigit(read.digit, read.confidence, read.alternatives, read.uncertain);
+      addDigit(read.digit, read.confidence, read.alternatives, read.uncertain, points);
     },
-    [addDigit, opBuffer],
+    [addDigit, opBuffer, replaceDigit],
   );
 
   /** a tapped key comes after whatever was already written in the air */
@@ -143,11 +191,13 @@ export default function Calculator() {
   const removeLast = useCallback(() => {
     // one written digit comes off at a time, so a multi-digit number keeps the
     // digits before it instead of vanishing whole
+    glyphRef.current = null;
     commitTokens(backspace(tokensRef.current));
     setEditing(null);
   }, [commitTokens]);
 
   const clearAll = useCallback(() => {
+    glyphRef.current = null;
     commitTokens([]);
     setPreview(null);
     setEditing(null);
@@ -243,6 +293,8 @@ export default function Calculator() {
 
   const chooseAlternative = (value: string) => {
     if (!editingToken) return;
+    // a corrected digit is settled: no stroke joins it afterwards
+    glyphRef.current = null;
     commitTokens(
       tokensRef.current.map((t) => {
         if (t.id !== editingToken.id) return t;
@@ -280,6 +332,7 @@ export default function Calculator() {
         text: expressionText(tokensRef.current),
         expecting: expectedInput(tokensRef.current),
         pending: opBuffer.pending,
+        glyph: glyphRef.current ? glyphRef.current.strokes.length : 0,
         result: evaluate(tokensRef.current),
         worked: workedRef.current,
       }),
@@ -482,6 +535,7 @@ export default function Calculator() {
                   className="key"
                   onClick={() => {
                     flushPending();
+                    glyphRef.current = null;
                     addDigit(d);
                   }}
                 >
@@ -495,6 +549,7 @@ export default function Calculator() {
                 className="key"
                 onClick={() => {
                   flushPending();
+                  glyphRef.current = null;
                   addDigit(0);
                 }}
               >
