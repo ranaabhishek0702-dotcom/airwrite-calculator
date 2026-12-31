@@ -102,3 +102,64 @@ export function evaluate(tokens: Token[]): Evaluation {
   for (let i = 0; i < o2.length; i += 1) acc = apply(acc, o2[i], v2[i + 1]);
   return { ok: true, text: format(acc) };
 }
+
+/** What pressing = on this expression should show. */
+export type Pressed =
+  | { status: 'ok'; text: string; note?: string }
+  | { status: 'error'; error: string }
+  | { status: 'incomplete'; note: string };
+
+function withoutTrailingOperators(tokens: Token[]): Token[] {
+  const out = tokens.slice();
+  while (out.length && isOperator(out[out.length - 1])) out.pop();
+  return out;
+}
+
+/** one number is a whole answer on its own; longer lists go through evaluate */
+function evaluateWhole(tokens: Token[]): Evaluation {
+  if (tokens.length === 1 && tokens[0].kind === 'digit') {
+    return { ok: true, text: format(tokens[0].value) };
+  }
+  return evaluate(tokens);
+}
+
+function whyNotWhole(tokens: Token[]): string {
+  for (let i = 1; i < tokens.length; i += 1) {
+    if (tokens[i].kind === 'digit' && tokens[i - 1].kind === 'digit') {
+      return 'two numbers side by side. Put an operator between them';
+    }
+  }
+  return 'a sum needs a number, an operator, then another number';
+}
+
+/**
+ * Work out what = should do, which is not the same as what the running answer
+ * shows. The running answer appears as soon as the expression is whole; = has
+ * to answer every time it is pressed, including when the last operator is still
+ * being read and when the sum is unfinished. For an unfinished sum it works out
+ * the part that is complete and says what is still missing.
+ */
+export function pressEquals(tokens: Token[]): Pressed {
+  if (tokens.length === 0) {
+    return { status: 'incomplete', note: 'nothing written yet. Write a sum, then press =' };
+  }
+
+  const last = tokens[tokens.length - 1];
+  const trailing = isOperator(last) ? last.value : null;
+  const complete = trailing ? withoutTrailingOperators(tokens) : tokens.slice();
+
+  if (complete.length === 0) {
+    return { status: 'incomplete', note: 'an operator needs a number before it' };
+  }
+
+  const outcome = evaluateWhole(complete);
+  if (outcome === null) {
+    return { status: 'incomplete', note: whyNotWhole(complete) };
+  }
+  if (!outcome.ok) {
+    return { status: 'error', error: outcome.error };
+  }
+  return trailing
+    ? { status: 'ok', text: outcome.text, note: `so far; waiting for the number after ${trailing}` }
+    : { status: 'ok', text: outcome.text };
+}

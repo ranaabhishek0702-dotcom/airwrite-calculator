@@ -10,7 +10,9 @@ import {
   expectedInput,
   isOperator,
   nextId,
+  pressEquals,
   type OperatorSymbol,
+  type Pressed,
   type Token,
 } from '../lib/expr';
 
@@ -24,6 +26,9 @@ export default function Calculator() {
   const [preview, setPreview] = useState<Float32Array | null>(null);
   const [opPending, setOpPending] = useState(0);
   const [flash, setFlash] = useState(false);
+  /** what = worked out, shown until the expression changes again */
+  const [worked, setWorked] = useState<(Pressed & { seq: number }) | null>(null);
+  const workedRef = useRef<(Pressed & { seq: number }) | null>(null);
   const tokensRef = useRef<Token[]>([]);
   const opBufferRef = useRef<OperatorBuffer | null>(null);
   if (!opBufferRef.current) opBufferRef.current = new OperatorBuffer();
@@ -42,6 +47,9 @@ export default function Calculator() {
     const trimmed = next.length > MAX_TOKENS ? next.slice(next.length - MAX_TOKENS) : next;
     tokensRef.current = trimmed;
     setTokens(trimmed);
+    // a worked-out answer belongs to the expression it was worked out from
+    workedRef.current = null;
+    setWorked(null);
   }, []);
 
   const push = useCallback(
@@ -142,10 +150,16 @@ export default function Calculator() {
   }, [commitTokens, opBuffer]);
 
   const evaluateNow = useCallback(() => {
+    // an operator drawn a moment ago may still be held by the buffer: it is part
+    // of the sum the user just wrote, so = takes it before working anything out
+    flushPending();
+    const next = { ...pressEquals(tokensRef.current), seq: (workedRef.current?.seq ?? 0) + 1 };
+    workedRef.current = next;
+    setWorked(next);
     setFlash(true);
     if (flashTimer.current) clearTimeout(flashTimer.current);
     flashTimer.current = setTimeout(() => setFlash(false), 700);
-  }, []);
+  }, [flushPending]);
 
   // keyboard entry, so the demo works with the camera off
   useEffect(() => {
@@ -246,6 +260,7 @@ export default function Calculator() {
       digit: (value: number) => addDigit(value),
       operator: (op: OperatorSymbol) => addOperator(op),
       commitOperator: () => applyFeed(opBuffer.flush()),
+      equals: () => evaluateNow(),
       clear: () => clearAll(),
       state: () => ({
         tokens: tokensRef.current.map((t) => ({
@@ -257,6 +272,7 @@ export default function Calculator() {
         expecting: expectedInput(tokensRef.current),
         pending: opBuffer.pending,
         result: evaluate(tokensRef.current),
+        worked: workedRef.current,
       }),
     };
     const host = window as unknown as { __airwrite?: typeof api };
@@ -264,7 +280,7 @@ export default function Calculator() {
     return () => {
       delete host.__airwrite;
     };
-  }, [addDigit, addOperator, applyFeed, clearAll, handleStroke, opBuffer]);
+  }, [addDigit, addOperator, applyFeed, clearAll, evaluateNow, handleStroke, opBuffer]);
 
   return (
     <main className="sheet">
@@ -361,11 +377,31 @@ export default function Calculator() {
             </div>
           )}
 
-          <div className={`answer ${flash ? 'answer--flash' : ''}`}>
+          <div className={`answer ${flash ? 'answer--flash' : ''} ${worked ? 'answer--worked' : ''}`}>
             <span className="answer__eq">=</span>
-            {result === null && <span className="answer__idle">waiting for a whole sum</span>}
-            {result && result.ok && <span className="answer__value">{result.text}</span>}
-            {result && !result.ok && <span className="answer__error">{result.error}</span>}
+            {worked ? (
+              <>
+                {worked.status === 'ok' && (
+                  <span key={worked.seq} className="answer__value">
+                    {worked.text}
+                  </span>
+                )}
+                {worked.status === 'error' && <span className="answer__error">{worked.error}</span>}
+                {worked.status === 'incomplete' && <span className="answer__hint">{worked.note}</span>}
+                {worked.status === 'ok' &&
+                  (worked.note ? (
+                    <span className="answer__note">{worked.note}</span>
+                  ) : (
+                    <span className="answer__stamp">worked out</span>
+                  ))}
+              </>
+            ) : (
+              <>
+                {result === null && <span className="answer__idle">waiting for a whole sum</span>}
+                {result && result.ok && <span className="answer__value">{result.text}</span>}
+                {result && !result.ok && <span className="answer__error">{result.error}</span>}
+              </>
+            )}
           </div>
 
           <div className="legend">

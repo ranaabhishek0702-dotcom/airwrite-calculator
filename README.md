@@ -9,7 +9,7 @@ A calculator you write with your finger in the air. Your webcam tracks your hand
 - Pinch your thumb and index finger together to put the pen down, move to draw, and let go to lift it. The stroke follows your fingertip with smoothing so it does not jitter.
 - Write a digit in the air. The stroke is normalised, rasterised to 28x28 and classified by a small network that ships with the page.
 - Write the operator in the air too: `−` is one horizontal stroke, `+` is a horizontal and a vertical that cross, `×` is two crossing diagonals, `÷` is a horizontal with a short mark above and below. Each of them can also be written in one continuous motion, without lifting your finger: `+` along the bar and back through it, `×` as a single diagonal, `÷` with the marks joined to the bar. Write at your normal speed: the strokes of one operator and the digit after it can follow each other with no pause at all.
-- The answer updates as you go. `C` clears, `⌫` removes the last token, and the keypad and keyboard work as a fallback when the camera is off.
+- The answer updates as you go. `=` works the sum out and holds the answer on the page until you write again; if the last operator is still waiting for a number it works out the part that is complete and says what is missing. `C` clears, `⌫` removes the last token, and the keypad and keyboard work as a fallback when the camera is off.
 
 ## How it works
 
@@ -36,7 +36,7 @@ Recognition is deliberately split. Digits come from a trained model because ther
 - **Model, MNIST test set:** 98.2% on the standard test digits.
 - **Model, MNIST test digits redrawn as single-width strokes** (the kind of ink a fingertip makes): 96.0% over 200 held-out digits.
 - **Hand-written stroke paths:** 10/10 digits, and 100% over 80 rotated, rescaled and jittered variants (`npm test`).
-- Operators: 30 geometric cases pass, including the two-stroke forms, the one-motion forms (`+` with a retrace, `÷` with joined marks, `×` as a single diagonal), sloppy strokes that do not quite cross, and digits written where an operator belongs (none is read as an operator). 27 more checks drive whole sums stroke by stroke with no gap at all between them (`6 + 7`, `6 × 7`, `8 ÷ 2`, `9 − 4`, `9 − 1`, both stroke orders for `+`, each operator in its one-motion form, and the digits on their own).
+- Operators: 30 geometric cases pass, including the two-stroke forms, the one-motion forms (`+` with a retrace, `÷` with joined marks, `×` as a single diagonal), sloppy strokes that do not quite cross, and digits written where an operator belongs (none is read as an operator). 27 more checks drive whole sums stroke by stroke with no gap at all between them (`6 + 7`, `6 × 7`, `8 ÷ 2`, `9 − 4`, `9 − 1`, both stroke orders for `+`, each operator in its one-motion form, and the digits on their own). 15 checks cover `=` on its own: whole sums, a sum whose last operator is still being read, an unfinished sum, two numbers side by side, and a divide by zero.
 
 What that does not prove: a webcam cannot be exercised in a headless test, so the tracking and pinch gesture are not covered by the suite. Air writing in a real room is messier than any of the above: uneven lighting, a hand drifting out of frame and the wrong stroke order all cost accuracy. That is why every reading can be corrected, and why the keypad is there.
 
