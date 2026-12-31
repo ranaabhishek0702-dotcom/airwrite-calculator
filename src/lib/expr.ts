@@ -22,6 +22,14 @@ export type OperatorToken = {
 
 export type Token = DigitToken | OperatorToken;
 
+/**
+ * Digits stay one token per stroke so that each one can still be corrected on
+ * its own, but they are read as a single number: 1 then 2 is twelve, not two
+ * numbers side by side. Grouping is how the rest of the app sees that.
+ */
+export type NumberToken = { kind: 'number'; digits: DigitToken[] };
+export type Group = NumberToken | OperatorToken;
+
 let counter = 0;
 export function nextId(): string {
   counter += 1;
@@ -36,8 +44,36 @@ export function expectedInput(tokens: Token[]): 'digit' | 'operator' {
   return last && !isOperator(last) ? 'operator' : 'digit';
 }
 
+/** Consecutive digit tokens collapse into one number; operators stay as they are. */
+export function groupTokens(tokens: Token[]): Group[] {
+  const groups: Group[] = [];
+  for (const token of tokens) {
+    if (isOperator(token)) {
+      groups.push(token);
+      continue;
+    }
+    const last = groups[groups.length - 1];
+    if (last && last.kind === 'number') last.digits.push(token);
+    else groups.push({ kind: 'number', digits: [token] });
+  }
+  return groups;
+}
+
+/** The value of the digits written so far: 1, then 2, is 12. */
+export function numberValue(digits: DigitToken[]): number {
+  if (digits.length === 0) return NaN;
+  return Number(digits.map((d) => String(d.value)).join(''));
+}
+
 export function expressionText(tokens: Token[]): string {
-  return tokens.map((t) => (t.kind === 'digit' ? String(t.value) : t.value)).join(' ');
+  return groupTokens(tokens)
+    .map((g) => (g.kind === 'number' ? String(numberValue(g.digits)) : g.value))
+    .join(' ');
+}
+
+/** ⌫ takes back one stroke: the last digit of the number being written, or the last operator. */
+export function backspace(tokens: Token[]): Token[] {
+  return tokens.slice(0, -1);
 }
 
 function apply(a: number, op: OperatorSymbol, b: number): number {
@@ -72,14 +108,16 @@ export type Evaluation = { ok: true; text: string } | { ok: false; error: string
 export function evaluate(tokens: Token[]): Evaluation {
   const trimmed = tokens.slice();
   while (trimmed.length && isOperator(trimmed[trimmed.length - 1])) trimmed.pop();
-  if (trimmed.length < 3) return null;
 
-  // collapse into numbers and operators
+  // collapse into numbers and operators, a run of digits being one number
+  const groups = groupTokens(trimmed);
+  if (groups.length < 3) return null;
+
   const values: number[] = [];
   const ops: OperatorSymbol[] = [];
-  for (const t of trimmed) {
-    if (t.kind === 'digit') values.push(t.value);
-    else ops.push(t.value);
+  for (const g of groups) {
+    if (g.kind === 'number') values.push(numberValue(g.digits));
+    else ops.push(g.value);
   }
   if (values.length !== ops.length + 1) return null;
 
@@ -117,19 +155,11 @@ function withoutTrailingOperators(tokens: Token[]): Token[] {
 
 /** one number is a whole answer on its own; longer lists go through evaluate */
 function evaluateWhole(tokens: Token[]): Evaluation {
-  if (tokens.length === 1 && tokens[0].kind === 'digit') {
-    return { ok: true, text: format(tokens[0].value) };
+  const groups = groupTokens(tokens);
+  if (groups.length === 1 && groups[0].kind === 'number') {
+    return { ok: true, text: format(numberValue(groups[0].digits)) };
   }
   return evaluate(tokens);
-}
-
-function whyNotWhole(tokens: Token[]): string {
-  for (let i = 1; i < tokens.length; i += 1) {
-    if (tokens[i].kind === 'digit' && tokens[i - 1].kind === 'digit') {
-      return 'two numbers side by side. Put an operator between them';
-    }
-  }
-  return 'a sum needs a number, an operator, then another number';
 }
 
 /**
@@ -154,7 +184,7 @@ export function pressEquals(tokens: Token[]): Pressed {
 
   const outcome = evaluateWhole(complete);
   if (outcome === null) {
-    return { status: 'incomplete', note: whyNotWhole(complete) };
+    return { status: 'incomplete', note: 'a sum needs a number, an operator, then another number' };
   }
   if (!outcome.ok) {
     return { status: 'error', error: outcome.error };

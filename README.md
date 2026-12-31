@@ -8,8 +8,27 @@ A calculator you write with your finger in the air. Your webcam tracks your hand
 
 - Pinch your thumb and index finger together to put the pen down, move to draw, and let go to lift it. The stroke follows your fingertip with smoothing so it does not jitter.
 - Write a digit in the air. The stroke is normalised, rasterised to 28x28 and classified by a small network that ships with the page.
+- Write a number of any length. Digits written one after another join into one number: `1` then `2` is 12, `3` `4` `5` is 345. The digits stay separate underneath, so `⌫` takes back one digit at a time (345, then 34, then 3) and a single misread digit can be corrected without touching the rest of the number.
 - Write the operator in the air too: `−` is one horizontal stroke, `+` is a horizontal and a vertical that cross, `×` is two crossing diagonals, `÷` is a horizontal with a short mark above and below. Each of them can also be written in one continuous motion, without lifting your finger: `+` along the bar and back through it, `×` as a single diagonal, `÷` with the marks joined to the bar. Write at your normal speed: the strokes of one operator and the digit after it can follow each other with no pause at all.
 - The answer updates as you go. `=` works the sum out and holds the answer on the page until you write again; if the last operator is still waiting for a number it works out the part that is complete and says what is missing. `C` clears, `⌫` removes the last token, and the keypad and keyboard work as a fallback when the camera is off.
+
+## How to use
+
+The same instructions are on the page: a short strip under the masthead, and the full guide behind the **How to use** button. Nobody has to leave the page to find them.
+
+1. **Start the camera.** Click **Start camera** and allow access when the browser asks. Tracking happens in the tab; the video is never uploaded and there is no server.
+2. **Put the pen down.** Hold one hand about an arm's length from the camera and touch your thumb and index fingertip together. That is the pen touching the paper. Move your hand to draw; separate the fingers to lift the pen. Nothing is written until the pinch closes, and nothing is read until it opens.
+3. **Write a number.** One digit per stroke, written big in the air. Write the next digit straight after it and the two join: `1` then `2` gives 12, and `3` `4` `5` gives 345.
+4. **Write an operator.** Four shapes, all drawn in the air:
+   - `−` one straight line across;
+   - `+` a line across with a line down through its middle, or one motion: along the bar, back to the middle, then down;
+   - `×` one diagonal, or two diagonals that cross;
+   - `÷` a line across with a short mark above and below it, or the bar and both marks in one motion.
+
+   Write at your normal speed. No pause is needed between an operator and the digit after it, or between the parts of one operator.
+5. **Get the answer.** The answer appears under the line as soon as the sum is whole. Press `=` to work it out and keep it on the page: it turns accent, grows, and gets a **worked out** stamp. Writing anything new returns the line to the running answer. If the sum ends on an operator, `=` works out the part that is complete and says what it is waiting for.
+6. **Fix a wrong reading.** A reading the app is not sure of is outlined in amber. Tap that token, pick the right one from the row that opens, and the sum updates. Every token can be tapped this way, sure or not.
+7. **Use the keypad when the camera is off.** The keypad on the right does everything the air does, and the keyboard works too: `0-9`, `+ - * /`, `Enter` for `=`, `Backspace` to take one back, `Esc` to clear. `⌫` removes one digit; `C` clears everything.
 
 ## How it works
 
@@ -26,7 +45,8 @@ webcam frame
                   scored against the four shapes by rule; a stroke that
                   cannot be part of the operator being drawn finishes it
                   and becomes the next digit, so nothing waits on a timer
-   -> expression tokens -> evaluate (x and / before + and -) -> answer
+   -> expression tokens: consecutive digit strokes are one number
+   -> evaluate (x and / before + and -) -> answer
 ```
 
 Recognition is deliberately split. Digits come from a trained model because there are ten of them and handwriting varies. Operators come from geometry because after a digit only four shapes are possible and they are easy to tell apart by angle and intersection. If the app is not sure, it says so: the token is outlined in amber, and tapping any token opens its alternatives so a wrong reading can be corrected in one tap.
@@ -36,7 +56,7 @@ Recognition is deliberately split. Digits come from a trained model because ther
 - **Model, MNIST test set:** 98.2% on the standard test digits.
 - **Model, MNIST test digits redrawn as single-width strokes** (the kind of ink a fingertip makes): 96.0% over 200 held-out digits.
 - **Hand-written stroke paths:** 10/10 digits, and 100% over 80 rotated, rescaled and jittered variants (`npm test`).
-- Operators: 30 geometric cases pass, including the two-stroke forms, the one-motion forms (`+` with a retrace, `÷` with joined marks, `×` as a single diagonal), sloppy strokes that do not quite cross, and digits written where an operator belongs (none is read as an operator). 27 more checks drive whole sums stroke by stroke with no gap at all between them (`6 + 7`, `6 × 7`, `8 ÷ 2`, `9 − 4`, `9 − 1`, both stroke orders for `+`, each operator in its one-motion form, and the digits on their own). 15 checks cover `=` on its own: whole sums, a sum whose last operator is still being read, an unfinished sum, two numbers side by side, and a divide by zero.
+- Operators: 30 geometric cases pass, including the two-stroke forms, the one-motion forms (`+` with a retrace, `÷` with joined marks, `×` as a single diagonal), sloppy strokes that do not quite cross, and digits written where an operator belongs (none is read as an operator). 27 more checks drive whole sums stroke by stroke with no gap at all between them (`6 + 7`, `6 × 7`, `8 ÷ 2`, `9 − 4`, `9 − 1`, both stroke orders for `+`, each operator in its one-motion form, and the digits on their own). 15 checks cover `=` on its own: whole sums, a sum whose last operator is still being read, an unfinished sum and a divide by zero, plus multi-digit numbers (`12 + 34 = 46`, `123`, `12 + 34 ×`), and `⌫` taking one digit off a number rather than the whole number. Whole sums are also driven stroke by stroke through the real recogniser with digits written back to back: `12 + 34`, `12 − 34` and `123`.
 
 What that does not prove: a webcam cannot be exercised in a headless test, so the tracking and pinch gesture are not covered by the suite. Air writing in a real room is messier than any of the above: uneven lighting, a hand drifting out of frame and the wrong stroke order all cost accuracy. That is why every reading can be corrected, and why the keypad is there.
 
@@ -59,7 +79,8 @@ The build is a static export (`output: 'export'`), so `out/` can be served by an
 
 ## Limits
 
-- One digit per stroke. Digits that need a second stroke (some people write 4 or 5 that way) are read as two digits; write them in one motion.
+- One digit per stroke. Digits that need a second stroke (some people write 4 or 5 that way) are read as two digits, which now join into one number: a 4 written as two strokes becomes 44 rather than 4. Write each digit in one motion.
+- A number is read left to right as you write it, with no decimal point and no sign; use `−` between numbers for a subtraction.
 - One hand, front-facing camera, reasonable light.
 - The operator shapes are the four standard ones; a `÷` drawn as a single slash is not supported.
 - A single diagonal is read as `×`; a diagonal steeper than about 65° is too close to a written `1` and is read as a digit instead.

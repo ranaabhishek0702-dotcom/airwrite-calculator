@@ -7,7 +7,15 @@
  *
  * Run: npm test
  */
-import { nextId, pressEquals, type OperatorSymbol, type Token } from '../src/lib/expr';
+import {
+  backspace,
+  expressionText,
+  groupTokens,
+  nextId,
+  pressEquals,
+  type OperatorSymbol,
+  type Token,
+} from '../src/lib/expr';
 
 let failures = 0;
 function check(name: string, ok: boolean, detail = '') {
@@ -63,11 +71,33 @@ expectOk('9 - with nothing after it', expr(9, '−'), '9', '−');
 // unfinished in other ways: say so, do not stay silent
 expectIncomplete('nothing written', [], 'nothing written');
 expectIncomplete('only an operator', expr('+'), 'needs a number');
-expectIncomplete('two numbers side by side', expr(1, 2), 'side by side');
-expectIncomplete('two numbers after an operator', expr(6, '+', 1, 2), 'side by side');
+// digits written one after another are one number, not two numbers side by side
+expectOk('1 then 2 is twelve', expr(1, 2), '12');
+expectOk('12 + 34', expr(1, 2, '+', 3, 4), '46');
+expectOk('a three-digit number on its own', expr(3, 4, 5), '345');
+expectOk('multi-digit on both sides', expr(1, 2, '×', 3), '36');
+expectOk('x and / still before + and -', expr(1, 2, '+', 3, 4, '×', 2), '80');
+expectOk('a multi-digit sum whose last operator is still being read', expr(1, 2, '+', 3, 4, '×'), '46', '×');
+expectOk('a number that starts with a zero', expr(0, 5, '+', 5), '10');
+expectOk('a long sum of long numbers', expr(1, 0, 0, '+', 2, 0, 0, '×', 2), '500');
 
 // a real error still reads as an error
 expectError('divide by zero', expr(7, '÷', 0), 'cannot divide by zero');
+
+// ⌫ takes back one digit at a time, so a number keeps the digits before it
+check('backspace takes one digit off a number', expressionText(backspace(expr(3, 4, 5))) === '34', `-> "${expressionText(backspace(expr(3, 4, 5)))}"`);
+check('backspace again', expressionText(backspace(backspace(expr(3, 4, 5)))) === '3');
+check('backspace takes the operator off', expressionText(backspace(expr(1, 2, '+'))) === '12');
+check('backspace on an empty line stays empty', backspace([]).length === 0);
+check('backspace leaves the answer workable', pressEquals(backspace(expr(1, 2, '+', 3, 4)))?.status === 'ok');
+
+// the grouping the page renders: 12 + 34 is three things, not five
+const groups = groupTokens(expr(1, 2, '+', 3, 4));
+check(
+  'digits group into numbers',
+  groups.length === 3 && groups[0].kind === 'number' && groups[1].kind === 'operator' && groups[2].kind === 'number',
+  `-> ${groups.length} groups`,
+);
 
 if (failures > 0) {
   console.log(`\n${failures} check(s) failed`);

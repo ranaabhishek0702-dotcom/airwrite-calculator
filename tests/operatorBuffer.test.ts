@@ -41,6 +41,7 @@ const place = (points: Point[], ox: number, oy: number, s = 1) => points.map((p)
 const GLYPH: Record<number, Point[]> = {
   1: line(52, 12, 46, 88),
   2: [...arc(50, 32, 22, 18, Math.PI, Math.PI * 2), ...line(72, 34, 26, 84), ...line(26, 84, 76, 84)],
+  3: [...arc(46, 32, 20, 16, -Math.PI * 0.75, Math.PI * 0.5), ...arc(46, 66, 22, 20, -Math.PI * 0.5, Math.PI * 0.78)],
   4: [...line(62, 12, 26, 62), ...line(26, 62, 78, 62), ...line(64, 40, 62, 90)],
   6: [...arc(50, 50, 22, 36, -Math.PI / 3, Math.PI / 2 - Math.PI * 1.16), ...arc(50, 68, 18, 18, Math.PI / 2, Math.PI * 2.5)],
   7: [...line(24, 14, 78, 14), ...line(78, 14, 40, 90)],
@@ -127,6 +128,18 @@ expectSum('8 ÷ 2, divide in one motion', [digit(8, 40), divideOne, digit(2, 380
 
 // a divide with small marks, which a hand actually draws
 expectSum('8 ÷ 2, small marks', [digit(8, 40), ...divideSmallMarks, digit(2, 380)], '8 ÷ 2', '4');
+
+// digits written one after another join into one number, through the real stroke path
+expectSum('12 + 34, continuous', [digit(1, 40), digit(2, 130), ...plus, digit(3, 380), digit(4, 470)], '12 + 34', '46');
+expectSum('7 × 8, continuous', [digit(7, 40), ...times, digit(8, 380)], '7 × 8', '56');
+expectSum('12 − 34, continuous', [digit(1, 40), digit(2, 130), ...minus, digit(3, 380), digit(4, 470)], '12 − 34', '-22');
+const threeDigits = write([digit(1, 40), digit(2, 130), digit(3, 220)]);
+check('1 then 2 then 3 is one number', expressionText(threeDigits) === '123', `-> "${expressionText(threeDigits)}"`);
+check(
+  'a digit written after a number joins it rather than replacing it',
+  threeDigits.filter((t) => t.kind === 'digit').length === 3,
+  `-> ${threeDigits.length} tokens`,
+);
 
 // a minus with a 1 written straight after it must not become a plus
 expectSum('9 − 1, the 1 starts at the end of the minus', [digit(9, 40), ...minus, digit(1, 300)], '9 − 1', '8');

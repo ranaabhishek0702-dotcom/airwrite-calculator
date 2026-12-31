@@ -2,14 +2,19 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import CameraPanel from './CameraPanel';
+import Guide from './Guide';
 import { pathLength, recognize, type Candidate, type Point } from '../lib/recognizer';
 import { OperatorBuffer, OPERATOR_CONTINUE_MS, type FeedResult } from '../lib/operatorBuffer';
 import type { OperatorCandidate } from '../lib/operators';
 import {
+  backspace,
   evaluate,
   expectedInput,
+  expressionText,
+  groupTokens,
   isOperator,
   nextId,
+  numberValue,
   pressEquals,
   type OperatorSymbol,
   type Pressed,
@@ -136,7 +141,9 @@ export default function Calculator() {
   }, [opBuffer]);
 
   const removeLast = useCallback(() => {
-    commitTokens(tokensRef.current.slice(0, -1));
+    // one written digit comes off at a time, so a multi-digit number keeps the
+    // digits before it instead of vanishing whole
+    commitTokens(backspace(tokensRef.current));
     setEditing(null);
   }, [commitTokens]);
 
@@ -262,6 +269,7 @@ export default function Calculator() {
       commitOperator: () => applyFeed(opBuffer.flush()),
       equals: () => evaluateNow(),
       clear: () => clearAll(),
+      backspace: () => removeLast(),
       state: () => ({
         tokens: tokensRef.current.map((t) => ({
           kind: t.kind,
@@ -269,6 +277,7 @@ export default function Calculator() {
           confidence: t.confidence,
           uncertain: Boolean(t.uncertain),
         })),
+        text: expressionText(tokensRef.current),
         expecting: expectedInput(tokensRef.current),
         pending: opBuffer.pending,
         result: evaluate(tokensRef.current),
@@ -280,7 +289,25 @@ export default function Calculator() {
     return () => {
       delete host.__airwrite;
     };
-  }, [addDigit, addOperator, applyFeed, clearAll, evaluateNow, handleStroke, opBuffer]);
+  }, [addDigit, addOperator, applyFeed, clearAll, evaluateNow, handleStroke, opBuffer, removeLast]);
+
+  const tokenButton = (t: Token) => (
+    <button
+      key={t.id}
+      className={[
+        'token',
+        t.kind === 'operator' ? 'token--op' : '',
+        t.uncertain ? 'token--unsure' : '',
+        editing === t.id ? 'token--editing' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      onClick={() => setEditing(editing === t.id ? null : t.id)}
+      title={t.confidence !== undefined ? `${Math.round(t.confidence * 100)}% sure, tap to correct` : 'tap to correct'}
+    >
+      {t.value}
+    </button>
+  );
 
   return (
     <main className="sheet">
@@ -307,6 +334,8 @@ export default function Calculator() {
         </ul>
       </header>
 
+      <Guide />
+
       <section className="stage">
         <div className="stage__camera">
           <CameraPanel onStroke={handleStroke} expecting={expecting} />
@@ -328,34 +357,24 @@ export default function Calculator() {
           <div className="readout__head">
             <h2 className="readout__label">Expression</h2>
             <span className={`readout__expect ${expecting === 'operator' ? 'readout__expect--op' : ''}`}>
-              {expecting === 'operator' ? 'draw an operator in the air' : 'write a digit in the air'}
+              {expecting === 'operator' ? 'write another digit, or an operator' : 'write a digit in the air'}
               {opPending > 0 ? ` · reading ${opPending} stroke${opPending > 1 ? 's' : ''}` : ''}
             </span>
           </div>
 
           <div className="expression">
             {tokens.length === 0 && <span className="expression__empty">nothing written yet</span>}
-            {tokens.map((t) => (
-              <button
-                key={t.id}
-                className={[
-                  'token',
-                  t.kind === 'operator' ? 'token--op' : '',
-                  t.uncertain ? 'token--unsure' : '',
-                  editing === t.id ? 'token--editing' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-                onClick={() => setEditing(editing === t.id ? null : t.id)}
-                title={
-                  t.confidence !== undefined
-                    ? `${Math.round(t.confidence * 100)}% sure, tap to correct`
-                    : 'tap to correct'
-                }
-              >
-                {t.value}
-              </button>
-            ))}
+            {groupTokens(tokens).map((group) =>
+              group.kind === 'number' ? (
+                // digits written one after another are one number, so they sit
+                // together as one; each digit stays tappable for a correction
+                <span key={group.digits[0].id} className="number" aria-label={`number ${numberValue(group.digits)}`}>
+                  {group.digits.map(tokenButton)}
+                </span>
+              ) : (
+                tokenButton(group)
+              ),
+            )}
           </div>
 
           {editingToken && alternatives.length > 1 && (

@@ -212,7 +212,9 @@ export default function CameraPanel({ onStroke, expecting }: Props) {
       ? drawing
         ? 'writing…'
         : handSeen
-          ? `pinch thumb + index to write ${expecting === 'operator' ? 'an operator:  −   +   ×   ÷' : 'a digit'}`
+          ? `pinch thumb + index to write ${
+              expecting === 'operator' ? 'the next digit, or an operator:  −   +   ×   ÷' : 'a digit'
+            }`
           : 'hold one hand in view'
       : status === 'starting'
         ? 'starting camera…'
